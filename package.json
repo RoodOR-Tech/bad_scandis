@@ -1,0 +1,19 @@
+{
+  "name": "bad-scandis",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Bad Scandi's — 2.5D Norse-infused arcade belt-scrolling beat-'em-up",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.3",
+    "vite": "^6.1.0",
+    "vitest": "^3.0.5"
+  }
+}

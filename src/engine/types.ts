@@ -1,0 +1,307 @@
+export type HeroId = 'odin' | 'ant';
+
+export type PlayMode = '1p_duo' | '1p_solo' | '2p_local';
+
+export type GamePhase =
+  | 'title'
+  | 'select'
+  | 'stage1'
+  | 'ebike_joust'
+  | 'stage_clear'
+  | 'game_over';
+
+export type Facing = 1 | -1;
+
+export interface InputState {
+  moveX: number; // -1..1
+  moveY: number; // -1..1
+  upPressed: boolean;
+  downPressed: boolean;
+  leftPressed: boolean;
+  rightPressed: boolean;
+  attack: boolean;
+  attackPressed: boolean;
+  jump: boolean;
+  jumpPressed: boolean;
+  fwdSpecialPressed: boolean;
+  defSpecialPressed: boolean;
+  dashPressed: boolean;
+  overdrivePressed: boolean;
+  pausePressed: boolean;
+  confirmPressed: boolean;
+  backPressed: boolean;
+  doubleTapDir: -1 | 0 | 1;
+}
+
+export type HeroAction =
+  | 'idle'
+  | 'walk'
+  | 'jump'
+  | 'attack1'
+  | 'attack2'
+  | 'attack3'
+  | 'attack4'
+  | 'air_attack'
+  | 'fwd_special'
+  | 'def_special'
+  | 'dash'
+  | 'suplex_grab'
+  | 'suplex_leap'
+  | 'suplex_slam'
+  | 'overdrive'
+  | 'hurt'
+  | 'knockdown'
+  | 'getup'
+  | 'ko';
+
+export interface HeroEntity {
+  id: string;
+  slot: 0 | 1;
+  heroId: HeroId;
+  name: string;
+  subtitle: string;
+  isAI: boolean;
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  facing: Facing;
+  hp: number;
+  maxHp: number;
+  lives: number;
+  overdrive: number;
+  score: number;
+  comboCount: number;
+  comboTimer: number;
+  action: HeroAction;
+  actionFrame: number;
+  actionDuration: number;
+  comboBuffered: boolean;
+  hitIdsThisSwing: Set<string>;
+  invulnFrames: number;
+  flashFrames: number;
+  idleFrames: number;
+  specialCooldown: number;
+  defCooldown: number;
+  dashCooldown: number;
+  // Odin overdrive: Huginn & Muninn ravens
+  ravensTimer: number;
+  ravenAngle: number;
+  ravenZapCooldown: number;
+  // Ant overdrive: Jörmungandr Lariat
+  lariatTimer: number;
+  // Ant suplex grabbed enemy id
+  grabbedEnemyId: string | null;
+}
+
+export type EnemyKind =
+  | 'hipster_ninja'
+  | 'aggressive_barista'
+  | 'unicycle_bruiser'
+  | 'subzero_cyclist';
+
+export type EnemyState =
+  | 'spawn'
+  | 'idle'
+  | 'approach'
+  | 'windup'
+  | 'attack'
+  | 'charge'
+  | 'special'
+  | 'hurt'
+  | 'frozen'
+  | 'grabbed'
+  | 'knockdown'
+  | 'getup'
+  | 'dead';
+
+export interface EnemyEntity {
+  id: string;
+  kind: EnemyKind;
+  name: string;
+  isBoss: boolean;
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  facing: Facing;
+  hp: number;
+  maxHp: number;
+  shieldHp: number;
+  maxShieldHp: number;
+  state: EnemyState;
+  stateFrame: number;
+  stateDuration: number;
+  aiCooldown: number;
+  flashFrames: number;
+  freezeFrames: number;
+  hitDone: boolean;
+  // Boss / unicycle extras
+  phase: 1 | 2;
+  mounted: boolean;
+  attackPattern: number;
+  scoreValue: number;
+}
+
+export type ProjectileKind =
+  | 'blaster_bolt'
+  | 'gungnir_rail'
+  | 'mjolnir_keg'
+  | 'raven_zap'
+  | 'bifrost_decoy'
+  | 'latte_splash'
+  | 'ninja_kunai'
+  | 'cryo_shard'
+  | 'ebike_bolt'
+  | 'drone_laser';
+
+export interface Projectile {
+  id: string;
+  kind: ProjectileKind;
+  owner: 'player' | 'enemy';
+  ownerId: string;
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  radius: number;
+  damage: number;
+  piercing: boolean;
+  breaksShield: boolean;
+  knockdown: boolean;
+  life: number;
+  maxLife: number;
+  hitIds: Set<string>;
+  // Boomerang keg state
+  returning?: boolean;
+  spinAngle?: number;
+}
+
+export type PropKind = 'beer_crate' | 'arcade_cabinet' | 'trash_can' | 'kombucha_keg';
+
+export interface DestructibleProp {
+  id: string;
+  kind: PropKind;
+  x: number;
+  y: number;
+  hp: number;
+  maxHp: number;
+  flashFrames: number;
+  destroyed: boolean;
+  loot: PickupKind | 'explosion' | null;
+}
+
+export type PickupKind = 'tallboy' | 'crowler' | 'growler' | 'pink_donut';
+
+export interface PickupItem {
+  id: string;
+  kind: PickupKind;
+  x: number;
+  y: number;
+  z: number;
+  vz: number;
+  life: number;
+}
+
+export interface ScooterHazard {
+  id: string;
+  x: number;
+  y: number;
+  vx: number;
+  facing: Facing;
+  warningFrames: number;
+  active: boolean;
+  hitIds: Set<string>;
+}
+
+export interface Particle {
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  color: string;
+  size: number;
+  life: number;
+  maxLife: number;
+  gravity: number;
+  glow?: boolean;
+}
+
+export interface FloatingText {
+  x: number;
+  y: number;
+  z: number;
+  text: string;
+  color: string;
+  life: number;
+  maxLife: number;
+  scale?: number;
+}
+
+export interface LightSource {
+  x: number; // world x (or screen x if screenSpace)
+  y: number;
+  radius: number;
+  color: string;
+  intensity: number;
+  screenSpace?: boolean;
+}
+
+export interface ArenaLock {
+  id: string;
+  triggerX: number;
+  cameraX: number;
+  cleared: boolean;
+  active: boolean;
+  bannerText: string;
+  waves: Array<{
+    enemies: Array<{ kind: EnemyKind; offsetX: number; y: number }>;
+  }>;
+  currentWave: number;
+}
+
+// E-Bike Joust state
+export interface EBikeEnemy {
+  id: string;
+  kind: 'drone' | 'scooter_raider' | 'road_cone';
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  hp: number;
+  maxHp: number;
+  shootTimer: number;
+  flashFrames: number;
+}
+
+export interface EBikeJoustState {
+  active: boolean;
+  timerFrames: number;
+  totalFrames: number;
+  roadScroll: number;
+  bikeX: number;
+  bikeY: number;
+  bikeVx: number;
+  bikeVy: number;
+  hp: number;
+  maxHp: number;
+  invulnFrames: number;
+  shootCooldown: number;
+  railCooldown: number;
+  axeSwingFrames: number;
+  axeCooldown: number;
+  score: number;
+  enemiesDefeated: number;
+  enemies: EBikeEnemy[];
+  spawnTimer: number;
+  speedBoostFrames: number;
+}
