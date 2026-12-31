@@ -60,18 +60,21 @@ The v0.1 proof-of-concept validated the core 60 Hz loop, Norse movesets, and por
 
 ## 3. Playable Characters & Norse-Infused Kits
 
+Both heroes share a complete **hand-to-hand street brawling core** (4-hit punch/kick combos, jump kicks/knees, dash strikes, and *Streets of Rage 3* vertical evade rolls) that builds **Special Energy** (`0–100 SP`, plus slow passive regen). Each fighter differentiates through their **Hold-to-Charge Signature Weapon Skill** (free) and **Special Energy Norse Moves** (`30 / 35 / 100 SP`):
+
 | Stat / Trait | Player 1: You (*Odin's Marksman*) | Player 2: **El Monstro** (*Ant — Von Huginstein*) |
 | :--- | :--- | :--- |
-| **Build & Likeness** | 6'0", ~200 lbs (rangy, tactical stance). Dark brown swept-back hair, thin dark-rimmed rectangular glasses, neatly trimmed full dark-brown beard & mustache, olive-green jacket with gold Norse rune collar trim over burnt-orange tee. | 5'10", ~200 lbs (coiled, broad-shouldered brawler). Short sleek black side-parted hair, clean-shaven jaw with light stubble & confident grin, sleeveless charcoal/crimson leather biker vest with cyan Thor bolt pin over olive tee. |
+| **Build & Likeness** | 6'0", ~200 lbs (rangy, tactical striker). Dark brown swept-back hair, thin dark-rimmed rectangular glasses, neatly trimmed full dark-brown beard & mustache, olive-green jacket with gold Norse rune collar trim over burnt-orange tee. | 5'10", ~200 lbs (coiled, broad-shouldered brawler). Short sleek black side-parted hair, clean-shaven jaw with light stubble & confident grin, sleeveless charcoal/crimson leather biker vest with cyan Thor bolt pin over olive tee. |
 | **Mythic Motif** | Odin & the Einherjar (Precision, Ravens, Spear) | Thor & Berserkers (Thunder, Iron, Frost) |
-| **Primary Style** | Dual retro-arcade blasters + crisp strikes | Street melee brawling + War-Axe Guitar |
-| **Forward Special** | **Gungnir's Rail-Shot:** Piercing golden rune-bolt across the lane; shatters shields. | **Mjölnir's Keg-Return:** Throws iron-banded keg down the lane; boomerangs back hitting twice. |
-| **Defensive Special** | **Bifröst Warp-Step:** Chromatic pixel-blink to opposite side; leaves exploding rune decoy. | **Fimbulwinter Riff:** Frost-charged power chord shockwave freezing nearby enemies in ice. |
-| **Grapple / Dash** | **Sleipnir Slide:** Low dash-shot covering heavy horizontal ground + SoR3 vertical evade roll. | **Midgard Suplex:** Bear hug leap off-screen into seismic crater slam popping up nearby foes. |
-| **Overdrive (Full Meter)** | **Huginn & Muninn:** Two animated pixel-ravens orbit and auto-zap flankers. | **Jörmungandr Lariat:** Lightning-wreathed spinning clothesline hurricane clearing the lane. |
+| **Core Hand-to-Hand (`J`/`Z`)** | Jab → Tactical Cross → Snap Front Kick → Spinning Roundhouse (knockback); Jump Flying Side-Kick. | Heavy Jab → Body Hook → Heavy Boot Kick → Overhead Hammerfist (launch); Jump Flying Knee. |
+| **Dash / Grapple (`I` / Double-Tap)** | **Sleipnir Slide:** Low sweeping slide kick + *SoR3* vertical evade roll. | **Midgard Suplex:** Shoulder ram into bear-hug leap off-screen & seismic crater slam + *SoR3* vertical evade roll. |
+| **Hold-to-Charge Skill (Hold `J` 0.6 s — Free)** | **Twin-Blaster Burst:** Draws dual retro-arcade blasters for a rapid 3-shot plasma volley with ejecting brass shells. | **Thunder-Axe Cleave:** Unslings War-Axe Guitar for a wide lightning-charged cleave that breaks guards & launches foes. |
+| **Forward Special (`L`/`C` — 30 SP)** | **Gungnir's Rail-Shot:** Piercing golden blaster rail-bolt across the lane; shatters shields. | **Mjölnir's Keg-Return:** Throws iron-banded keg down the lane; boomerangs back hitting twice. |
+| **Defensive Special (`U`/`V` — 35 SP or Emergency HP)** | **Bifröst Warp-Step:** Chromatic pixel-blink to opposite side; leaves exploding rune decoy. | **Fimbulwinter Riff:** Frost-charged War-Axe Guitar power chord freezing nearby enemies in ice. |
+| **Overdrive (`O`/`Space` — 100 SP)** | **Huginn & Muninn:** Two animated pixel-ravens orbit and auto-zap flankers. | **Jörmungandr Lariat:** Lightning-wreathed spinning clothesline hurricane clearing the lane. |
 
-* **Idle Flair:** Player 1 twirls his blaster and taps his foot after 2.5 s idle; Ant tunes his War-Axe Guitar or crushes a craft beer tallboy on his forehead.
-* **Pickups:** Smashing wood-grain beer crates, glowing arcade cabinets, and dented trash cans yields **tallboys / crowlers / growlers** (health) and regional snacks such as **pink donut boxes** (bonus score + Overdrive charge).
+* **Idle Flair:** Player 1 twirls his blaster and taps his foot after 2.5 s idle; **El Monstro** tunes his War-Axe Guitar or crushes a craft beer tallboy on his forehead.
+* **Pickups:** Smashing wood-grain beer crates, glowing arcade cabinets, and dented trash cans yields **tallboys / crowlers / growlers** (health) and regional snacks such as **pink donut boxes** (bonus score + Special Energy boost).
 
 ---
 

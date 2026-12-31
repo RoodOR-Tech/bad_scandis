@@ -241,11 +241,11 @@ export class HudRenderer {
       ctx.font = 'bold 9.5px monospace';
       ctx.fillText(`x${hero.lives}`, tx + barW + 6, py + 22);
 
-      // Styled Rune-Notched Overdrive Bar
+      // Styled Rune-Notched Special Energy (SP) Bar
       this.drawSegmentedOverdriveBar(ctx, tx, py + 28, barW, 8, hero.overdrive, accent, tick);
-      ctx.fillStyle = ovFull ? '#ffe066' : '#8aa2c8';
+      ctx.fillStyle = ovFull ? '#ffe066' : hero.overdrive >= 30 ? '#9ff7ff' : '#8aa2c8';
       ctx.font = 'bold 7.5px monospace';
-      ctx.fillText(ovFull ? 'MAX!' : 'OVR', tx + barW + 6, py + 35);
+      ctx.fillText(ovFull ? 'MAX!' : 'SP', tx + barW + 6, py + 35);
 
       // Combo Counter Badge cleanly below HUD bar
       if (hero.comboCount >= 2) {
@@ -432,7 +432,7 @@ export class HudRenderer {
     ctx.font = '9px monospace';
     ctx.fillStyle = '#97b0d6';
     ctx.fillText(
-      'WASD/ARROWS: MOVE  •  J/Z: ATK  •  K/X: JUMP  •  L/C & U/V: SPECIALS  •  I: DASH/ROLL  •  O: OVR',
+      'WASD: MOVE • J: PUNCH/KICK • HOLD J: CHARGE WEAPON • K: JUMP • L/U: SP SKILLS • I: DASH/ROLL • O: MAX SP',
       SCREEN_W / 2,
       SCREEN_H - HUD_SAFE.BOTTOM - 4
     );
@@ -464,28 +464,28 @@ export class HudRenderer {
         id: 'odin',
         x: 24,
         title: "ODIN'S MARKSMAN",
-        sub: '6\'0" 200 LB • RANGED GUNSLINGER',
+        sub: '6\'0" 200 LB • TACTICAL STRIKER',
         color: '#f5c242',
         moves: [
-          'ATK (J): Dual Blasters + Combo Strikes',
-          "FWD (L): Gungnir's Rail-Shot (Shield Break)",
-          'DEF (U): Bifrost Warp-Step + Decoy Boom',
-          'DSH (I): Sleipnir Slide / Vertical Roll',
-          'OVR (O): Huginn & Muninn Orbit Ravens',
+          'ATK (J): Jab -> Cross -> Kick -> Roundhouse',
+          'HOLD J: Twin-Blaster Burst (Charged)',
+          "FWD (L • 30 SP): Gungnir's Rail-Shot",
+          'DEF (U • 35 SP): Bifrost Warp + Decoy',
+          'OVR (O • 100 SP): Huginn & Muninn Ravens',
         ],
       },
       {
         id: 'ant',
         x: 332,
         title: 'EL MONSTRO',
-        sub: '5\'10" 200 LB • MELEE WEAPON MASTER',
+        sub: '5\'10" 200 LB • HEAVY BRAWLER',
         color: '#5ce1e6',
         moves: [
-          'ATK (J): Heavy Brawler + War-Axe Guitar',
-          "FWD (L): Mjolnir's Keg-Return (Hits Twice)",
-          'DEF (U): Fimbulwinter Riff (Freezes Foes)',
-          'DSH (I): Midgard Suplex / Vertical Roll',
-          'OVR (O): Jormungandr Lightning Lariat',
+          'ATK (J): Jab -> Hook -> Boot -> Hammerfist',
+          'HOLD J: Thunder-Axe Guitar Cleave (Charged)',
+          "FWD (L • 30 SP): Mjolnir's Keg-Return",
+          'DEF (U • 35 SP): Fimbulwinter Freeze Riff',
+          'OVR (O • 100 SP): Jormungandr Lariat',
         ],
       },
     ];

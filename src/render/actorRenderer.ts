@@ -279,6 +279,34 @@ export class ActorRenderer {
       }
     }
 
+    // Hold-to-Charge Norse Aura & compact overhead charge indicator!
+    if (hero.chargeFrames > 8) {
+      const chargePct = Math.min(1, hero.chargeFrames / 36);
+      const cCol = isOdin ? '#ffe066' : '#5ce1e6';
+      ctx.save();
+      // Rising aura glow around hero body
+      const pulse = hero.chargeReady ? 0.45 + Math.sin(tick * 0.55) * 0.25 : 0.22 * chargePct;
+      ctx.strokeStyle = hero.chargeReady && Math.floor(tick / 4) % 2 === 0 ? '#ffffff' : cCol;
+      ctx.lineWidth = hero.chargeReady ? 2.5 : 1.5;
+      ctx.globalAlpha = pulse;
+      ctx.beginPath();
+      ctx.ellipse(sx, sy - 44, 24 + chargePct * 8, 42 + chargePct * 6, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      // Compact charge gauge bar neatly above hero head
+      const cw = 34;
+      const cx = sx - cw / 2;
+      const cy = sy - 104;
+      ctx.globalAlpha = 0.92;
+      ctx.fillStyle = '#090c14';
+      ctx.fillRect(cx - 1, cy - 1, cw + 2, 6);
+      ctx.fillStyle = hero.chargeReady && Math.floor(tick / 4) % 2 === 0 ? '#ffffff' : cCol;
+      ctx.fillRect(cx, cy, Math.round(cw * chargePct), 4);
+      ctx.restore();
+      if (hero.chargeReady) {
+        lights.push({ x: wx, y: sy - 46, radius: 74, color: cCol, intensity: 0.36 });
+      }
+    }
+
     ctx.save();
     ctx.translate(sx, Math.round(sy - breath));
 
@@ -318,7 +346,7 @@ export class ActorRenderer {
       lights.push({ x: wx, y: sy - 24, radius: 135, color: '#6cf0ff', intensity: 0.52 * (1 - prog) });
     }
 
-    // Sleipnir Slide low baseball-slide posture
+    // Sleipnir Slide low baseball-slide kick posture
     if (isOdin && hero.action === 'dash') {
       ctx.translate(0, 18);
       ctx.rotate(-0.48);
@@ -352,9 +380,16 @@ export class ActorRenderer {
       hero.action === 'attack2' ||
       hero.action === 'attack3' ||
       hero.action === 'attack4' ||
+      hero.action === 'charge_attack' ||
       hero.action === 'air_attack' ||
       hero.action === 'fwd_special';
     const torsoLean = isAttacking && atkProg > 0.15 && atkProg < 0.75 ? 4 : walking ? 2 : 0;
+
+    // Check active kick animations!
+    const isKickFrame =
+      (hero.action === 'attack3' && hero.actionFrame >= 2 && hero.actionFrame <= 10) ||
+      (isOdin && hero.action === 'attack4' && hero.actionFrame >= 2 && hero.actionFrame <= 13) ||
+      hero.action === 'air_attack';
 
     // === BACK LEG ===
     const bLegX = Math.round(-7 - stride * 0.65);
@@ -373,23 +408,70 @@ export class ActorRenderer {
     ctx.fillStyle = '#40495e';
     ctx.fillRect(bLegX + 6, -7 - liftL, 4, 2);
 
-    // === FRONT LEG ===
-    const fLegX = Math.round(1 + stride * 0.7);
-    const fLegY = Math.round(-legH - liftR);
-    ctx.fillStyle = outline;
-    ctx.fillRect(fLegX - 1, fLegY - 1, 12, legH - 6);
-    ctx.fillStyle = flash ? '#fff' : isOdin ? '#253147' : '#1d2436';
-    ctx.fillRect(fLegX, fLegY, 10, legH - 8);
-    // Knee highlight & cargo pocket detail
-    ctx.fillStyle = flash ? '#fff' : isOdin ? '#394966' : '#313b54';
-    ctx.fillRect(fLegX + 4, fLegY + 4, 5, 10);
-    // Front combat boot
-    ctx.fillStyle = outline;
-    ctx.fillRect(fLegX - 1, -9 - liftR, 15, 9);
-    ctx.fillStyle = '#222736';
-    ctx.fillRect(fLegX, -8 - liftR, 13, 6);
-    ctx.fillStyle = '#525e78';
-    ctx.fillRect(fLegX + 7, -7 - liftR, 5, 2);
+    // === FRONT LEG (DYNAMIC KICK EXTENSION ON ATTACK3 / ROUNDHOUSE / FLYING KICK!) ===
+    if (isKickFrame) {
+      const highKick = isOdin && hero.action === 'attack4';
+      const kickY = highKick ? -46 : hero.action === 'air_attack' ? -30 : -34;
+      const kickLen = highKick ? 34 : hero.action === 'air_attack' && !isOdin ? 20 : 30;
+      ctx.fillStyle = outline;
+      ctx.fillRect(2, kickY - 1, kickLen + 8, 13);
+      ctx.fillStyle = flash ? '#fff' : isOdin ? '#253147' : '#1d2436';
+      ctx.fillRect(3, kickY, kickLen, 11);
+      // Extended combat boot!
+      ctx.fillStyle = '#222736';
+      ctx.fillRect(kickLen, kickY - 2, 11, 13);
+      ctx.fillStyle = '#525e78';
+      ctx.fillRect(kickLen + 4, kickY, 5, 5);
+      // Kinetic kick smear trail!
+      ctx.save();
+      ctx.strokeStyle = highKick ? '#ffe066' : '#5ce1e6';
+      ctx.lineWidth = highKick ? 5 : 3;
+      ctx.beginPath();
+      ctx.arc(6, kickY + 6, kickLen + 6, -0.7, 0.55);
+      ctx.stroke();
+      ctx.restore();
+    } else {
+      const fLegX = Math.round(1 + stride * 0.7);
+      const fLegY = Math.round(-legH - liftR);
+      ctx.fillStyle = outline;
+      ctx.fillRect(fLegX - 1, fLegY - 1, 12, legH - 6);
+      ctx.fillStyle = flash ? '#fff' : isOdin ? '#253147' : '#1d2436';
+      ctx.fillRect(fLegX, fLegY, 10, legH - 8);
+      ctx.fillStyle = flash ? '#fff' : isOdin ? '#394966' : '#313b54';
+      ctx.fillRect(fLegX + 4, fLegY + 4, 5, 10);
+      ctx.fillStyle = outline;
+      ctx.fillRect(fLegX - 1, -9 - liftR, 15, 9);
+      ctx.fillStyle = '#222736';
+      ctx.fillRect(fLegX, -8 - liftR, 13, 6);
+      ctx.fillStyle = '#525e78';
+      ctx.fillRect(fLegX + 7, -7 - liftR, 5, 2);
+    }
+
+    // === EL MONSTRO'S WAR-AXE GUITAR SLUNG ON BACK DURING HAND-TO-HAND BRAWLING! ===
+    const monstroUsingGuitar =
+      !isOdin &&
+      (hero.action === 'charge_attack' ||
+        hero.action === 'def_special' ||
+        hero.chargeReady ||
+        idleFlair);
+    if (!isOdin && !monstroUsingGuitar) {
+      ctx.save();
+      ctx.translate(-8 + torsoLean, torsoTop + 14);
+      ctx.rotate(-0.85);
+      ctx.fillStyle = outline;
+      ctx.fillRect(-26, -4, 38, 7);
+      ctx.fillStyle = '#c48f47';
+      ctx.fillRect(-24, -2, 34, 3);
+      ctx.fillStyle = outline;
+      ctx.fillRect(8, -14, 18, 28);
+      ctx.fillStyle = '#8fa4bd';
+      ctx.fillRect(10, -12, 14, 24);
+      ctx.fillStyle = '#b8253b';
+      ctx.fillRect(11, -7, 9, 14);
+      ctx.fillStyle = '#5ce1e6';
+      ctx.fillRect(23, -11, 2, 22);
+      ctx.restore();
+    }
 
     // === TORSO (4-VALUE SHADING + PORTRAIT-MATCHED OUTFITS!) ===
     const tx = Math.round(-torsoW / 2 + torsoLean);
@@ -397,21 +479,18 @@ export class ActorRenderer {
     ctx.fillRect(tx - 2, torsoTop - 2, torsoW + 4, torsoH + 4);
 
     if (isOdin) {
-      // Olive-green tactical overshirt/jacket with gold Norse rune collar over burnt-orange tee!
-      ctx.fillStyle = flash ? '#fff' : '#35401e'; // jacket dark
+      ctx.fillStyle = flash ? '#fff' : '#35401e';
       ctx.fillRect(tx, torsoTop, torsoW, torsoH);
-      ctx.fillStyle = flash ? '#fff' : '#4e5e2e'; // jacket base
+      ctx.fillStyle = flash ? '#fff' : '#4e5e2e';
       ctx.fillRect(tx + 2, torsoTop + 1, torsoW - 4, torsoH - 3);
-      ctx.fillStyle = flash ? '#fff' : '#6c8041'; // shoulder highlight
+      ctx.fillStyle = flash ? '#fff' : '#6c8041';
       ctx.fillRect(tx + 3, torsoTop + 1, 8, 9);
-      // Burnt-orange t-shirt V-panel in center
       ctx.fillStyle = flash ? '#fff' : '#b84618';
       ctx.fillRect(tx + 9, torsoTop + 2, 11, torsoH - 5);
       ctx.fillStyle = flash ? '#fff' : '#e8682c';
       ctx.fillRect(tx + 10, torsoTop + 2, 8, torsoH - 6);
       ctx.fillStyle = flash ? '#fff' : '#ff9452';
       ctx.fillRect(tx + 12, torsoTop + 4, 4, 10);
-      // Gold Einherjar Norse rune collar trim!
       ctx.fillStyle = '#f5c242';
       ctx.fillRect(tx + 5, torsoTop, 4, 12);
       ctx.fillRect(tx + 19, torsoTop, 4, 12);
@@ -420,51 +499,49 @@ export class ActorRenderer {
       ctx.fillRect(tx + 6, torsoTop + 6, 2, 2);
       ctx.fillRect(tx + 20, torsoTop + 2, 2, 2);
       ctx.fillRect(tx + 20, torsoTop + 6, 2, 2);
-      // Tactical belt & brass buckle
       ctx.fillStyle = '#1b1410';
       ctx.fillRect(tx, torsoTop + torsoH - 5, torsoW, 5);
       ctx.fillStyle = '#f5c242';
       ctx.fillRect(tx + 12, torsoTop + torsoH - 5, 6, 5);
+      // Holstered retro blaster visible at hip when brawling hand-to-hand!
+      if (hero.action !== 'charge_attack' && hero.action !== 'fwd_special' && !hero.chargeReady) {
+        ctx.fillStyle = '#252e42';
+        ctx.fillRect(tx + 2, torsoTop + torsoH - 4, 8, 9);
+        ctx.fillStyle = '#c8d6e8';
+        ctx.fillRect(tx + 3, torsoTop + torsoH - 5, 6, 3);
+      }
     } else {
-      // EL MONSTRO: Broad muscular build, sleeveless dark charcoal & crimson leather biker vest over dark olive tee, diagonal guitar strap & cyan Thor thunderbolt pin!
-      // Dark olive rock tee core
       ctx.fillStyle = flash ? '#fff' : '#2d3624';
       ctx.fillRect(tx, torsoTop, torsoW, torsoH);
       ctx.fillStyle = flash ? '#fff' : '#434f36';
       ctx.fillRect(tx + 8, torsoTop + 2, 16, torsoH - 6);
-      // Sleeveless black/crimson leather biker vest panels
       ctx.fillStyle = flash ? '#fff' : '#16141d';
       ctx.fillRect(tx, torsoTop, 10, torsoH - 4);
       ctx.fillRect(tx + torsoW - 10, torsoTop, 10, torsoH - 4);
-      ctx.fillStyle = flash ? '#fff' : '#7a1c2d'; // crimson leather trim
+      ctx.fillStyle = flash ? '#fff' : '#7a1c2d';
       ctx.fillRect(tx + 2, torsoTop + 2, 6, torsoH - 8);
       ctx.fillRect(tx + torsoW - 8, torsoTop + 2, 6, torsoH - 8);
-      ctx.fillStyle = flash ? '#fff' : '#b8324a'; // specular crimson highlight
+      ctx.fillStyle = flash ? '#fff' : '#b8324a';
       ctx.fillRect(tx + 3, torsoTop + 3, 2, 10);
       ctx.fillRect(tx + torsoW - 6, torsoTop + 3, 2, 10);
-      // Metallic vest studs
       ctx.fillStyle = '#cfd8e8';
       ctx.fillRect(tx + 8, torsoTop + 3, 2, 2);
       ctx.fillRect(tx + torsoW - 10, torsoTop + 3, 2, 2);
-      // Diagonal leather guitar strap
       ctx.fillStyle = '#121017';
       for (let st = 0; st < 20; st += 4) {
         ctx.fillRect(tx + 5 + st * 0.7, torsoTop + 2 + st, 4, 5);
       }
-      // Signature Cyan Thor Thunderbolt Pin on chest!
       ctx.fillStyle = '#5ce1e6';
       ctx.fillRect(tx + torsoW - 7, torsoTop + 10, 3, 4);
       ctx.fillRect(tx + torsoW - 6, torsoTop + 13, 3, 4);
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(tx + torsoW - 6, torsoTop + 11, 1, 2);
-      // Heavy biker belt & gold buckle
       ctx.fillStyle = '#141118';
       ctx.fillRect(tx, torsoTop + torsoH - 5, torsoW, 5);
       ctx.fillStyle = '#f5c242';
       ctx.fillRect(tx + 14, torsoTop + torsoH - 5, 7, 5);
     }
 
-    // Dynamic 2D neon rim-light edge on torso!
     if (rim && !flash) {
       ctx.fillStyle = rim;
       ctx.globalAlpha = 0.5;
@@ -478,23 +555,18 @@ export class ActorRenderer {
     const headX = Math.round(-9 + torsoLean);
     const headY = torsoTop - headH + 1;
 
-    // Neck
     ctx.fillStyle = skinShade;
     ctx.fillRect(headX + 4, torsoTop - 4, 10, 6);
-
-    // Head outline & base
     ctx.fillStyle = outline;
     ctx.fillRect(headX - 1, headY - 1, headW + 2, headH + 2);
     ctx.fillStyle = skinBase;
     ctx.fillRect(headX, headY, headW, headH);
-    // Cheek / brow shading
     ctx.fillStyle = skinShade;
     ctx.fillRect(headX, headY + 12, 5, 9);
     ctx.fillStyle = skinHi;
-    ctx.fillRect(headX + 6, headY + 3, 8, 5); // forehead highlight
+    ctx.fillRect(headX + 6, headY + 3, 8, 5);
 
     if (isOdin) {
-      // Swept-back dark brown hair with high forehead
       ctx.fillStyle = hairDark;
       ctx.fillRect(headX - 2, headY - 4, headW + 1, 7);
       ctx.fillRect(headX - 2, headY, 6, 12);
@@ -503,49 +575,40 @@ export class ActorRenderer {
       ctx.fillStyle = hairHi;
       ctx.fillRect(headX + 4, headY - 2, 9, 2);
 
-      // Strong brow
       ctx.fillStyle = hairDark;
       ctx.fillRect(headX + 7, headY + 7, 11, 2);
 
-      // Distinct thin dark-rimmed rectangular glasses + crisp retro pixel lens glint!
       ctx.fillStyle = '#151822';
       ctx.fillRect(headX + 6, headY + 8, 14, 7);
       ctx.fillStyle = '#c8efff';
       ctx.fillRect(headX + 7, headY + 9, 5, 5);
       ctx.fillRect(headX + 14, headY + 9, 5, 5);
-      // Eyes behind lenses
       ctx.fillStyle = '#1e1612';
       ctx.fillRect(headX + 9, headY + 10, 2, 2);
       ctx.fillRect(headX + 16, headY + 10, 2, 2);
-      // Diagonal pixel glass glare
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(headX + 7, headY + 9, 2, 2);
       ctx.fillRect(headX + 14, headY + 9, 2, 2);
 
-      // Full neatly trimmed dark brown beard & mustache!
       ctx.fillStyle = hairDark;
       ctx.fillRect(headX + 1, headY + 15, headW, 9);
       ctx.fillStyle = hairBase;
       ctx.fillRect(headX + 3, headY + 16, headW - 3, 7);
       ctx.fillStyle = hairHi;
       ctx.fillRect(headX + 8, headY + 17, 6, 2);
-      // Confident smirk peek
       ctx.fillStyle = skinShade;
       ctx.fillRect(headX + 10, headY + 18, 6, 1);
     } else {
-      // EL MONSTRO: Short sleek black hair neatly side-parted across forehead
       ctx.fillStyle = hairDark;
       ctx.fillRect(headX - 2, headY - 4, headW + 3, 7);
       ctx.fillRect(headX - 2, headY, 6, 11);
       ctx.fillStyle = hairBase;
       ctx.fillRect(headX, headY - 3, headW, 5);
       ctx.fillStyle = hairHi;
-      ctx.fillRect(headX + 3, headY - 2, 10, 2); // sleek hair sheen
-      // Side part notch
+      ctx.fillRect(headX + 3, headY - 2, 10, 2);
       ctx.fillStyle = skinHi;
       ctx.fillRect(headX + 14, headY + 1, 2, 2);
 
-      // Expressive brows & hazel-brown eyes
       ctx.fillStyle = hairDark;
       ctx.fillRect(headX + 7, headY + 7, 5, 2);
       ctx.fillRect(headX + 14, headY + 7, 5, 2);
@@ -556,113 +619,133 @@ export class ActorRenderer {
       ctx.fillRect(headX + 10, headY + 9, 2, 3);
       ctx.fillRect(headX + 16, headY + 9, 2, 3);
 
-      // Clean-shaven jaw with light athletic 5-o'clock stubble & broad heroic grin!
       ctx.fillStyle = '#cfa080';
       ctx.fillRect(headX + 4, headY + 17, 15, 5);
       ctx.fillStyle = '#75342b';
       ctx.fillRect(headX + 10, headY + 16, 7, 3);
       ctx.fillStyle = '#ffffff';
-      ctx.fillRect(headX + 11, headY + 16, 5, 2); // heroic brawler grin!
+      ctx.fillRect(headX + 11, headY + 16, 5, 2);
     }
 
-    // === ARMS, SIGNATURE WEAPONS & COMBO SMEAR ARCS ===
+    // === ARMS: HAND-TO-HAND CORE + DRAWN SIGNATURE WEAPONS ON CHARGE & SPECIALS ===
     if (isOdin) {
-      // Back blaster arm (akimbo dual retro-arcade blasters!)
-      const armReach = isAttacking ? 20 : walking ? 10 + Math.cos(walkRad) * 4 : 11;
       const shoulderY = torsoTop + 5;
+      const odinUsingBlaster =
+        hero.action === 'charge_attack' ||
+        hero.action === 'fwd_special' ||
+        hero.chargeReady ||
+        idleFlair;
 
-      // Olive jacket sleeve + muscular forearm
-      ctx.fillStyle = outline;
-      ctx.fillRect(tx + 12, shoulderY - 1, armReach + 4, 10);
-      ctx.fillStyle = flash ? '#fff' : '#4e5e2e';
-      ctx.fillRect(tx + 13, shoulderY, Math.min(12, armReach), 8);
-      ctx.fillStyle = skinBase;
-      ctx.fillRect(tx + 13 + Math.min(10, armReach), shoulderY + 1, Math.max(4, armReach - 8), 6);
+      if (odinUsingBlaster) {
+        // DRAWN DUAL RETRO-ARCADE BLASTERS (Twin-Blaster Burst / Gungnir's Rail-Shot / Idle Twirl!)
+        const armReach = hero.action === 'fwd_special' || hero.action === 'charge_attack' ? 20 : 13;
+        ctx.fillStyle = outline;
+        ctx.fillRect(tx + 12, shoulderY - 1, armReach + 4, 10);
+        ctx.fillStyle = flash ? '#fff' : '#4e5e2e';
+        ctx.fillRect(tx + 13, shoulderY, Math.min(12, armReach), 8);
+        ctx.fillStyle = skinBase;
+        ctx.fillRect(tx + 13 + Math.min(10, armReach), shoulderY + 1, Math.max(4, armReach - 8), 6);
 
-      // Dual Retro-Arcade Blaster (detailed silver/slate/gold barrel!)
-      const twirl = idleFlair ? Math.sin(tick * 0.42) * 3.1 : 0;
-      ctx.save();
-      ctx.translate(tx + 14 + armReach, shoulderY + 3);
-      if (idleFlair) ctx.rotate(twirl);
-      ctx.fillStyle = outline;
-      ctx.fillRect(-3, -6, 19, 11);
-      ctx.fillStyle = '#c8d6e8';
-      ctx.fillRect(-2, -5, 16, 6);
-      ctx.fillStyle = '#f5c242'; // gold Norse rail barrel
-      ctx.fillRect(6, -5, 8, 3);
-      ctx.fillStyle = '#5ce1e6'; // glowing energy vent
-      ctx.fillRect(2, -2, 6, 2);
-      ctx.fillStyle = '#252e42'; // grip
-      ctx.fillRect(-2, 1, 5, 6);
-      ctx.restore();
-
-      // Close-range pistol-whip / roundhouse combo smear arc!
-      if ((hero.action === 'attack2' || hero.action === 'attack4') && hero.actionFrame >= 2 && hero.actionFrame <= 9) {
+        const twirl = idleFlair && hero.action === 'idle' ? Math.sin(tick * 0.42) * 3.1 : 0;
         ctx.save();
-        ctx.strokeStyle = hero.action === 'attack4' ? '#ffe066' : '#5ce1e6';
-        ctx.lineWidth = hero.action === 'attack4' ? 5 : 3;
-        ctx.beginPath();
-        ctx.arc(tx + 18, torsoTop + 14, 28, -0.9, 0.85);
-        ctx.stroke();
+        ctx.translate(tx + 14 + armReach, shoulderY + 3);
+        if (idleFlair && hero.action === 'idle') ctx.rotate(twirl);
+        ctx.fillStyle = outline;
+        ctx.fillRect(-3, -6, 19, 11);
+        ctx.fillStyle = '#c8d6e8';
+        ctx.fillRect(-2, -5, 16, 6);
+        ctx.fillStyle = '#f5c242';
+        ctx.fillRect(6, -5, 8, 3);
+        ctx.fillStyle = '#5ce1e6';
+        ctx.fillRect(2, -2, 6, 2);
+        ctx.fillStyle = '#252e42';
+        ctx.fillRect(-2, 1, 5, 6);
         ctx.restore();
-      }
 
-      // Multi-frame Star/Cone Muzzle Flash + Gungnir's Golden Rune Ring!
-      if (
-        (hero.action === 'attack1' ||
-          hero.action === 'attack3' ||
-          hero.action === 'attack4' ||
-          hero.action === 'fwd_special' ||
-          hero.action === 'dash') &&
-        hero.actionFrame >= 2 &&
-        hero.actionFrame <= 8
-      ) {
-        const fx = tx + 32 + armReach;
-        const fy = shoulderY + 1;
-        const isRail = hero.action === 'fwd_special';
-        ctx.save();
-        ctx.fillStyle = isRail ? '#ffe066' : '#5ce1e6';
-        ctx.beginPath();
-        ctx.moveTo(fx - 2, fy);
-        ctx.lineTo(fx + (isRail ? 28 : 16), fy - (isRail ? 10 : 6));
-        ctx.lineTo(fx + (isRail ? 16 : 9), fy);
-        ctx.lineTo(fx + (isRail ? 28 : 16), fy + (isRail ? 10 : 6));
-        ctx.closePath();
-        ctx.fill();
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(fx, fy - 3, isRail ? 14 : 8, 6);
-        if (isRail) {
-          // Expanding golden Elder Futhark rune ring at barrel!
-          ctx.strokeStyle = '#ffe066';
-          ctx.lineWidth = 2;
+        const firingBurst =
+          hero.action === 'charge_attack' &&
+          (Math.abs(hero.actionFrame - 4) <= 2 ||
+            Math.abs(hero.actionFrame - 9) <= 2 ||
+            Math.abs(hero.actionFrame - 14) <= 2);
+        const firingRail = hero.action === 'fwd_special' && hero.actionFrame >= 2 && hero.actionFrame <= 9;
+        if (firingBurst || firingRail) {
+          const fx = tx + 32 + armReach;
+          const fy = shoulderY + 1;
+          ctx.save();
+          ctx.fillStyle = firingRail ? '#ffe066' : '#5ce1e6';
           ctx.beginPath();
-          ctx.ellipse(fx + 4, fy, 7, 16 + hero.actionFrame * 1.5, 0, 0, Math.PI * 2);
-          ctx.stroke();
+          ctx.moveTo(fx - 2, fy);
+          ctx.lineTo(fx + (firingRail ? 28 : 18), fy - (firingRail ? 10 : 7));
+          ctx.lineTo(fx + (firingRail ? 16 : 10), fy);
+          ctx.lineTo(fx + (firingRail ? 28 : 18), fy + (firingRail ? 10 : 7));
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(fx, fy - 3, firingRail ? 14 : 9, 6);
+          if (firingRail) {
+            ctx.strokeStyle = '#ffe066';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.ellipse(fx + 4, fy, 7, 16 + hero.actionFrame * 1.5, 0, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+          ctx.restore();
+          lights.push({
+            x: wx + hero.facing * 36,
+            y: sy - 54,
+            radius: firingRail ? 115 : 74,
+            color: firingRail ? '#f5c242' : '#5ce1e6',
+            intensity: firingRail ? 0.62 : 0.48,
+          });
         }
-        ctx.restore();
-        lights.push({
-          x: wx + hero.facing * 36,
-          y: sy - 54,
-          radius: isRail ? 115 : 68,
-          color: isRail ? '#f5c242' : '#5ce1e6',
-          intensity: isRail ? 0.62 : 0.45,
-        });
+      } else {
+        // CORE HAND-TO-HAND BOXING GUARD & CRISP JAB / CROSS PUNCHES!
+        const punching =
+          (hero.action === 'attack1' || hero.action === 'attack2') &&
+          hero.actionFrame >= 2 &&
+          hero.actionFrame <= 8;
+        const reach = punching ? (hero.action === 'attack2' ? 26 : 21) : 11;
+        ctx.fillStyle = outline;
+        ctx.fillRect(tx + 12, shoulderY - 1, reach + 6, 10);
+        ctx.fillStyle = flash ? '#fff' : '#4e5e2e';
+        ctx.fillRect(tx + 13, shoulderY, Math.min(13, reach), 8);
+        ctx.fillStyle = skinBase;
+        ctx.fillRect(tx + 13 + Math.min(11, reach), shoulderY + 1, Math.max(5, reach - 7), 6);
+        // Wrapped tactical fist & punch flash
+        ctx.fillStyle = punching ? '#ffe066' : skinHi;
+        ctx.fillRect(tx + 14 + reach, shoulderY, 7, 8);
       }
     } else {
-      // EL MONSTRO: Muscular bare arms + oversized double-bladed War-Axe Guitar!
+      // EL MONSTRO: Heavy Hand-to-Hand Boxing / Hammerfist + Unslung War-Axe Guitar on Charge & Riff!
       const shoulderY = torsoTop + 5;
       if (hero.action === 'attack1' || hero.action === 'attack2') {
-        const ext = hero.actionFrame >= 2 && hero.actionFrame <= 8 ? 24 : 10;
-        // Muscular bare brawler punch arm
+        const ext = hero.actionFrame >= 2 && hero.actionFrame <= 8 ? 25 : 10;
         ctx.fillStyle = outline;
         ctx.fillRect(tx + 14, shoulderY - 1, ext + 10, 12);
         ctx.fillStyle = skinBase;
         ctx.fillRect(tx + 15, shoulderY, ext + 6, 10);
         ctx.fillStyle = skinHi;
         ctx.fillRect(tx + 16, shoulderY + 1, ext, 3);
-        // Wrapped knuckles & kinetic punch impact flare
         ctx.fillStyle = '#ffe066';
         ctx.fillRect(tx + 18 + ext, shoulderY - 1, 9, 11);
+      } else if (hero.action === 'attack4') {
+        // Overhead Hammerfist Slam!
+        const slamY = hero.actionFrame < 6 ? shoulderY - 14 : shoulderY + 8;
+        ctx.fillStyle = outline;
+        ctx.fillRect(tx + 14, slamY - 1, 24, 13);
+        ctx.fillStyle = skinBase;
+        ctx.fillRect(tx + 15, slamY, 22, 11);
+        ctx.fillStyle = '#ffe066';
+        ctx.fillRect(tx + 32, slamY - 1, 10, 12);
+        if (hero.actionFrame >= 4 && hero.actionFrame <= 11) {
+          ctx.save();
+          ctx.strokeStyle = '#ffe066';
+          ctx.lineWidth = 6;
+          ctx.beginPath();
+          ctx.arc(tx + 20, torsoTop + 14, 34, -1.6, 0.9);
+          ctx.stroke();
+          ctx.restore();
+        }
       } else {
         ctx.fillStyle = outline;
         ctx.fillRect(tx + 12, shoulderY, 16, 11);
@@ -672,70 +755,63 @@ export class ActorRenderer {
         ctx.fillRect(tx + 14, shoulderY + 2, 10, 3);
       }
 
-      // Oversized Double-Bladed War-Axe Guitar!
-      const swingAngle =
-        hero.action === 'attack3'
-          ? -1.45 + atkProg * 3.1
-          : hero.action === 'attack4'
-            ? -2.1 + atkProg * 3.4
+      if (monstroUsingGuitar) {
+        // UNSLUNG WAR-AXE GUITAR (Charged Thunder-Axe Cleave / Fimbulwinter Riff / Idle Shred!)
+        const swingAngle =
+          hero.action === 'charge_attack'
+            ? -2.2 + atkProg * 3.6
             : hero.action === 'def_special'
               ? -0.25 + Math.sin(tick * 0.9) * 0.25
               : idleFlair
                 ? 0.15 + Math.sin(tick * 0.25) * 0.22
-                : -0.72;
+                : -1.1;
 
-      // Kinetic cleave smear crescent on War-Axe Guitar attacks!
-      if ((hero.action === 'attack3' || hero.action === 'attack4') && hero.actionFrame >= 3 && hero.actionFrame <= 11) {
+        if (hero.action === 'charge_attack' && hero.actionFrame >= 3 && hero.actionFrame <= 14) {
+          ctx.save();
+          ctx.strokeStyle = '#5ce1e6';
+          ctx.lineWidth = 10;
+          ctx.globalAlpha = 0.85;
+          ctx.beginPath();
+          ctx.arc(tx + 22, torsoTop + 12, 52, -1.7, 1.15);
+          ctx.stroke();
+          ctx.strokeStyle = '#ffe066';
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.arc(tx + 22, torsoTop + 12, 54, -1.5, 1.0);
+          ctx.stroke();
+          ctx.restore();
+        }
+
         ctx.save();
-        ctx.strokeStyle = hero.action === 'attack4' ? '#ffe066' : '#5ce1e6';
-        ctx.lineWidth = hero.action === 'attack4' ? 8 : 5;
-        ctx.globalAlpha = 0.78;
-        ctx.beginPath();
-        ctx.arc(tx + 20, torsoTop + 12, 42, -1.5, 1.1);
-        ctx.stroke();
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(tx + 20, torsoTop + 12, 44, -1.3, 0.9);
-        ctx.stroke();
+        ctx.translate(hero.action === 'charge_attack' ? tx + 24 : tx + 10, torsoTop + 12);
+        ctx.rotate(swingAngle);
+        ctx.fillStyle = outline;
+        ctx.fillRect(-30, -5, 42, 9);
+        ctx.fillStyle = '#c48f47';
+        ctx.fillRect(-26, -3, 36, 5);
+        ctx.fillStyle = '#e8eef7';
+        ctx.fillRect(-24, -1, 32, 1);
+        ctx.fillStyle = '#f5c242';
+        ctx.fillRect(-29, -6, 3, 2);
+        ctx.fillRect(-25, -6, 3, 2);
+        ctx.fillStyle = outline;
+        ctx.fillRect(8, -19, 24, 38);
+        ctx.fillStyle = '#8fa4bd';
+        ctx.fillRect(10, -17, 20, 34);
+        ctx.fillStyle = '#d4e4f7';
+        ctx.fillRect(25, -17, 4, 34);
+        ctx.fillStyle = '#b8253b';
+        ctx.fillRect(12, -11, 13, 22);
+        ctx.fillStyle = '#181c28';
+        ctx.fillRect(15, -7, 6, 4);
+        ctx.fillRect(15, 3, 6, 4);
+        ctx.fillStyle = '#5ce1e6';
+        ctx.fillRect(28, -16, 2, 32);
         ctx.restore();
       }
 
-      ctx.save();
-      ctx.translate(
-        hero.action === 'attack3' || hero.action === 'attack4' ? tx + 22 : tx + 10,
-        torsoTop + 12
-      );
-      ctx.rotate(swingAngle);
-      // Guitar headstock & tuning pegs
-      ctx.fillStyle = outline;
-      ctx.fillRect(-30, -5, 42, 9);
-      ctx.fillStyle = '#c48f47'; // maple neck
-      ctx.fillRect(-26, -3, 36, 5);
-      ctx.fillStyle = '#e8eef7'; // fretboard frets & strings
-      ctx.fillRect(-24, -1, 32, 1);
-      ctx.fillStyle = '#f5c242'; // tuning pegs
-      ctx.fillRect(-29, -6, 3, 2);
-      ctx.fillRect(-25, -6, 3, 2);
-      // Double-bladed heavy battle-axe guitar body
-      ctx.fillStyle = outline;
-      ctx.fillRect(8, -19, 24, 38);
-      ctx.fillStyle = '#8fa4bd'; // forged steel blade base
-      ctx.fillRect(10, -17, 20, 34);
-      ctx.fillStyle = '#d4e4f7'; // sharp bevel edge
-      ctx.fillRect(25, -17, 4, 34);
-      ctx.fillStyle = '#b8253b'; // crimson rock body center
-      ctx.fillRect(12, -11, 13, 22);
-      ctx.fillStyle = '#181c28'; // humbucker pickups
-      ctx.fillRect(15, -7, 6, 4);
-      ctx.fillRect(15, 3, 6, 4);
-      // Glowing cyan rune edge
-      ctx.fillStyle = '#5ce1e6';
-      ctx.fillRect(28, -16, 2, 32);
-      ctx.restore();
-
-      // Idle flair: crushing a golden IPA tallboy on forehead!
-      if (idleFlair && Math.floor(tick / 42) % 2 === 1) {
+      // Idle flair: crushing an IPA tallboy on forehead!
+      if (idleFlair && hero.action === 'idle' && Math.floor(tick / 42) % 2 === 1) {
         ctx.fillStyle = outline;
         ctx.fillRect(headX + 12, headY - 7, 10, 14);
         ctx.fillStyle = '#f5c242';

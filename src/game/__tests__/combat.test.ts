@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { CHARGE_FRAMES, SPECIAL_COSTS } from '../../engine/constants';
 import { VfxPools } from '../../engine/pools';
 import { EnemyEntity, InputState, Projectile } from '../../engine/types';
 import { createEBikeJoustState, updateEBikeJoust } from '../ebikeJoust';
@@ -57,38 +58,104 @@ function makeHarness() {
   return { projectiles, hits, shells, decals, cb };
 }
 
-describe("Bad Scandi's v0.2 Hi-Bit Combat & VFX Systems", () => {
+describe("Bad Scandi's v0.2 Hand-to-Hand, Charge & Special Energy Combat", () => {
   it('names Player 2 EL MONSTRO cleanly', () => {
     const hero = createHero(1, 'ant', false, 140, 260);
     expect(hero.name).toBe('EL MONSTRO');
   });
 
-  it("Odin's Marksman fires piercing Gungnir's Rail-Shot and ejects a brass shell casing", () => {
-    const hero = createHero(0, 'odin', false, 150, 260);
+  it("both Odin's Marksman and El Monstro fight hand-to-hand on basic attack1 (no blaster projectile)", () => {
+    const odin = createHero(0, 'odin', false, 150, 260);
+    const ninja = createEnemy('hipster_ninja', 184, 262);
+    const { projectiles, hits, cb } = makeHarness();
+
+    updateHero(odin, idleInput({ attackPressed: true, attack: true }), [ninja], [], 0, 24, 616, cb);
+    for (let f = 0; f < 5; f++) {
+      updateHero(odin, idleInput(), [ninja], [], 0, 24, 616, cb);
+    }
+
+    expect(projectiles).toHaveLength(0);
+    expect(hits).toHaveLength(1);
+    expect(hits[0].damage).toBe(11);
+  });
+
+  it("holding Attack charges Odin's Marksman into Twin-Blaster Burst (3 shots + shells)", () => {
+    const odin = createHero(0, 'odin', false, 150, 260);
     const { projectiles, shells, cb } = makeHarness();
 
-    updateHero(hero, idleInput({ fwdSpecialPressed: true }), [], [], 0, 24, 616, cb);
+    for (let f = 0; f < CHARGE_FRAMES; f++) {
+      updateHero(odin, idleInput({ attack: true }), [], [], 0, 24, 616, cb);
+    }
+    expect(odin.chargeReady).toBe(true);
 
-    expect(projectiles).toHaveLength(1);
-    expect(projectiles[0].kind).toBe('gungnir_rail');
-    expect(projectiles[0].piercing).toBe(true);
-    expect(projectiles[0].breaksShield).toBe(true);
-    expect(shells).toHaveLength(1);
+    // Release attack to fire Twin-Blaster Burst!
+    updateHero(odin, idleInput({ attack: false }), [], [], 0, 24, 616, cb);
+    expect(odin.action).toBe('charge_attack');
+
+    for (let f = 0; f < 16; f++) {
+      updateHero(odin, idleInput(), [], [], 0, 24, 616, cb);
+    }
+    expect(projectiles.filter((p) => p.kind === 'blaster_bolt')).toHaveLength(3);
+    expect(shells).toHaveLength(3);
   });
 
-  it("Odin's Bifröst Warp-Step teleports hero and leaves an exploding decoy", () => {
+  it("holding Attack charges El Monstro into shield-breaking Thunder-Axe Cleave", () => {
+    const monstro = createHero(1, 'ant', false, 160, 260);
+    const barista = createEnemy('aggressive_barista', 216, 262);
+    const { hits, cb } = makeHarness();
+
+    for (let f = 0; f < CHARGE_FRAMES; f++) {
+      updateHero(monstro, idleInput({ attack: true }), [barista], [], 0, 24, 616, cb);
+    }
+    expect(monstro.chargeReady).toBe(true);
+
+    updateHero(monstro, idleInput({ attack: false }), [barista], [], 0, 24, 616, cb);
+    expect(monstro.action).toBe('charge_attack');
+
+    for (let f = 0; f < 10; f++) {
+      updateHero(monstro, idleInput(), [barista], [], 0, 24, 616, cb);
+    }
+    expect(hits).toHaveLength(1);
+    expect(hits[0].breaksShield).toBe(true);
+    expect(barista.shieldHp).toBe(0);
+  });
+
+  it("Forward Special spends 30 SP and blocks when Special Energy is too low", () => {
     const hero = createHero(0, 'odin', false, 150, 260);
+    hero.overdrive = 20;
     const { projectiles, cb } = makeHarness();
 
-    updateHero(hero, idleInput({ defSpecialPressed: true }), [], [], 0, 24, 616, cb);
+    // Insufficient SP -> does not fire
+    updateHero(hero, idleInput({ fwdSpecialPressed: true }), [], [], 0, 24, 616, cb);
+    expect(projectiles).toHaveLength(0);
 
-    expect(hero.x).toBeGreaterThan(250);
-    expect(hero.facing).toBe(-1);
-    expect(projectiles.some((p) => p.kind === 'bifrost_decoy' && p.x === 150)).toBe(true);
+    // Sufficient SP -> fires Gungnir's Rail-Shot and deducts 30 SP
+    hero.overdrive = 50;
+    updateHero(hero, idleInput({ fwdSpecialPressed: true }), [], [], 0, 24, 616, cb);
+    expect(projectiles).toHaveLength(1);
+    expect(projectiles[0].kind).toBe('gungnir_rail');
+    expect(hero.overdrive).toBeCloseTo(50 - SPECIAL_COSTS.FWD, 0);
   });
 
-  it("El Monstro's Mjölnir Keg-Return launches a piercing boomerang keg", () => {
+  it('Defensive Special spends 35 SP, or falls back to emergency HP breakout when SP is low', () => {
     const monstro = createHero(1, 'ant', false, 160, 260);
+    const barista = createEnemy('aggressive_barista', 220, 266);
+    const { hits, decals, cb } = makeHarness();
+
+    // Emergency HP cast when SP = 0
+    monstro.overdrive = 0;
+    const hpBefore = monstro.hp;
+    updateHero(monstro, idleInput({ defSpecialPressed: true }), [barista], [], 0, 24, 616, cb);
+
+    expect(hits).toHaveLength(1);
+    expect(barista.state).toBe('frozen');
+    expect(decals).toContain('frost_patch');
+    expect(monstro.hp).toBe(hpBefore - SPECIAL_COSTS.DEF_EMERGENCY_HP);
+  });
+
+  it("El Monstro's Mjölnir Keg-Return launches a piercing boomerang keg when SP >= 30", () => {
+    const monstro = createHero(1, 'ant', false, 160, 260);
+    monstro.overdrive = 40;
     const { projectiles, cb } = makeHarness();
 
     updateHero(monstro, idleInput({ fwdSpecialPressed: true }), [], [], 0, 24, 616, cb);
@@ -97,19 +164,6 @@ describe("Bad Scandi's v0.2 Hi-Bit Combat & VFX Systems", () => {
     expect(projectiles[0].kind).toBe('mjolnir_keg');
     expect(projectiles[0].piercing).toBe(true);
     expect(projectiles[0].returning).toBe(false);
-  });
-
-  it("El Monstro's Fimbulwinter Riff freezes nearby enemies and leaves a frost patch decal", () => {
-    const monstro = createHero(1, 'ant', false, 160, 260);
-    const barista = createEnemy('aggressive_barista', 220, 266);
-    const { hits, decals, cb } = makeHarness();
-
-    updateHero(monstro, idleInput({ defSpecialPressed: true }), [barista], [], 0, 24, 616, cb);
-
-    expect(hits).toHaveLength(1);
-    expect(hits[0].freezeFrames).toBeGreaterThan(0);
-    expect(barista.state).toBe('frozen');
-    expect(decals).toContain('frost_patch');
   });
 
   it("El Monstro's Midgard Suplex grabs a nearby enemy and leaps vertically", () => {

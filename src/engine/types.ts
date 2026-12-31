@@ -42,6 +42,7 @@ export type HeroAction =
   | 'attack2'
   | 'attack3'
   | 'attack4'
+  | 'charge_attack'
   | 'air_attack'
   | 'fwd_special'
   | 'def_special'
@@ -77,7 +78,7 @@ export interface HeroEntity {
   displayHp: number; // Smooth SoR4 trailing damage-drain bar
   maxHp: number;
   lives: number;
-  overdrive: number;
+  overdrive: number; // Special Energy (0..100 SP)
   score: number;
   comboCount: number;
   comboTimer: number;
@@ -85,6 +86,8 @@ export interface HeroEntity {
   actionFrame: number;
   actionDuration: number;
   comboBuffered: boolean;
+  chargeFrames: number;
+  chargeReady: boolean;
   hitIdsThisSwing: Set<string>;
   invulnFrames: number;
   flashFrames: number;

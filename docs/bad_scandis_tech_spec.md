@@ -61,18 +61,23 @@ export interface CharacterAnimManifest {
 }
 ```
 
-### 2.3 Mandatory Minimum Frame Counts (Enforced by Asset Validator)
+### 2.3 Mandatory Minimum Frame Counts & Combat Resource Rules
 A build-time script (`scripts/validate-atlases.ts`) verifies every hero manifest contains at least:
 * `idle`: 4–6 frames | `idle_flair`: 6–8 frames
 * `walk`: 6–8 frames
-* `attack1`: 3–4f | `attack2`: 4f | `attack3`: 5–6f | `attack4`: 6–8f
-* `jump_rise` / `jump_fall` / `land`: 6f total | `air_attack`: 4f
-* `dash`: 5–6f | `evade_roll_up` / `evade_roll_down` (SoR3 vertical roll): 6f each
+* `attack1` (jab): 3–4f | `attack2` (cross/hook): 4f | `attack3` (snap/boot kick): 5–6f | `attack4` (roundhouse/hammerfist): 6–8f
+* `charge_hold` (weapon charge stance + aura): 2f loop | `charge_attack` (`twin_blaster_burst` / `thunder_axe_cleave`, hold Attack 36 ticks = 0.6 s): 6–8f
+* `jump_rise` / `jump_fall` / `land`: 6f total | `air_attack` (flying kick/knee): 4f
+* `dash` (Sleipnir Slide / Shoulder Ram): 5–6f | `evade_roll_up` / `evade_roll_down` (SoR3 vertical roll): 6f each
 * `hurt`: 3f | `knockdown`: 5f | `getup`: 4f
-* `fwd_special` (`gungnir_rail` / `mjolnir_keg`): 6–8f
-* `def_special` (`bifrost_warp` / `fimbulwinter_riff`): 6–8f
-* `grapple_special` (`sleipnir_slide` / `midgard_suplex`): 6–10f
-* `overdrive` (`huginn_muninn` / `jormungandr_lariat`): 6f
+* `fwd_special` (`gungnir_rail` / `mjolnir_keg`, **30 SP**): 6–8f
+* `def_special` (`bifrost_warp` / `fimbulwinter_riff`, **35 SP** or `12 HP` emergency cast): 6–8f
+* `grapple_special` (`midgard_suplex`): 8–10f
+* `overdrive` (`huginn_muninn` / `jormungandr_lariat`, **100 SP**): 6f
+
+**Special Energy Economy (`0–100 SP`):**
+* Hand-to-hand combo hits grant `+4..+12 SP`; slow *SoR3*-style passive recharge grants `+4.8 SP/sec` while active; Pink Donut Boxes grant `+35 SP`.
+* Forward Special consumes `30 SP`; Defensive Special consumes `35 SP` (or `12 HP` emergency cast if `< 35 SP` and `HP > 14`); Overdrive consumes `100 SP`.
 
 ### 2.4 Grounded Contact Shadows
 * Rendered in a dedicated pre-actor ground pass directly on top of the Layer 3 asphalt/puddle composite:

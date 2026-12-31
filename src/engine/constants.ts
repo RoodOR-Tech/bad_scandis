@@ -30,8 +30,16 @@ export const GROUND_FRICTION = 0.78;
 // Stage 1: Portland ("Rain, Coffee & Chaos")
 export const STAGE_1_WIDTH = 4480;
 
-// Overdrive meter
+// Special Energy (SP) economy & Hold-to-Charge constants
 export const MAX_OVERDRIVE = 100;
+export const SPECIAL_COSTS = {
+  FWD: 30,
+  DEF: 35,
+  DEF_EMERGENCY_HP: 12,
+  OVERDRIVE: 100,
+} as const;
+export const ENERGY_REGEN_PER_TICK = 0.08; // ~4.8 SP/sec passive SoR3-style recharge
+export const CHARGE_FRAMES = 36; // 0.60s hold-to-charge threshold at 60 Hz
 
 // Hit-stop durations in 60 Hz frames (localized on heavy hits, global on Overdrive/KO)
 export const HITSTOP = {
