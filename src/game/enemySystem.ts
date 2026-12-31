@@ -182,6 +182,75 @@ export function createEnemy(kind: EnemyKind, x: number, y: number): EnemyEntity 
     };
   }
 
+  if (kind === 'hygge_assassin') {
+    return {
+      ...base,
+      id: nextUid('hygge'),
+      kind,
+      name: 'HYGGE ASSASSIN',
+      isBoss: false,
+      hp: 68,
+      displayHp: 68,
+      maxHp: 68,
+      shieldHp: 0,
+      maxShieldHp: 0,
+      aiCooldown: 16 + Math.floor(Math.random() * 18),
+      mounted: false,
+      scoreValue: 380,
+    };
+  }
+  if (kind === 'minimalist_thug') {
+    return {
+      ...base,
+      id: nextUid('min_thug'),
+      kind,
+      name: 'MINIMALIST THUG',
+      isBoss: false,
+      hp: 78,
+      displayHp: 78,
+      maxHp: 78,
+      shieldHp: 0,
+      maxShieldHp: 0,
+      aiCooldown: 20 + Math.floor(Math.random() * 20),
+      mounted: false,
+      scoreValue: 420,
+    };
+  }
+  if (kind === 'viking_cosplayer') {
+    return {
+      ...base,
+      id: nextUid('viking'),
+      kind,
+      name: 'VIKING COSPLAYER',
+      isBoss: false,
+      hp: 118,
+      displayHp: 118,
+      maxHp: 118,
+      shieldHp: 28,
+      maxShieldHp: 28,
+      aiCooldown: 28,
+      mounted: false,
+      scoreValue: 650,
+    };
+  }
+  if (kind === 'baron_flatpack') {
+    return {
+      ...base,
+      id: nextUid('boss_baron'),
+      kind: 'baron_flatpack',
+      name: 'BARON VON FLATPACK',
+      isBoss: true,
+      hp: 540,
+      displayHp: 540,
+      maxHp: 540,
+      shieldHp: 0,
+      maxShieldHp: 0,
+      aiCooldown: 40,
+      mounted: false,
+      scoreValue: 6000,
+    };
+  }
+
   return {
     ...base,
     id: nextUid('boss_cyclist'),
@@ -248,7 +317,12 @@ export function updateEnemy(
     enemy.stateFrame = 0;
     enemy.stateDuration = 40;
     cb.playSound('riff');
-    if (enemy.kind === 'big_tony') {
+    if (enemy.kind === 'baron_flatpack') {
+      cb.spawnText(enemy.x, enemy.y, 122, 'ALLEN-KEY OVERDRIVE!', '#4cc9f0', 1.32);
+      cb.spawnParticles(enemy.x, enemy.y, 56, '#ffd100', 32, 5.8, true, 'lightning');
+      cb.spawnEnemy('hygge_assassin', cameraMinX + 20, 238);
+      cb.spawnEnemy('minimalist_thug', cameraMaxX - 20, 304);
+    } else if (enemy.kind === 'big_tony') {
       cb.spawnText(enemy.x, enemy.y, 118, 'EXTRA CHEESE OVERDRIVE!', '#ff7b47', 1.3);
       cb.spawnParticles(enemy.x, enemy.y, 54, '#ff7b47', 30, 5.6, true, 'spark');
       cb.spawnEnemy('tracksuit_goon', cameraMinX + 20, 236);
@@ -334,6 +408,10 @@ export function updateEnemy(
     updateBigTonyBoss(enemy, target, aliveHeroes, cameraMinX, cameraMaxX, cb);
     return;
   }
+  if (enemy.kind === 'baron_flatpack') {
+    updateBaronFlatpackBoss(enemy, target, aliveHeroes, cameraMinX, cameraMaxX, cb);
+    return;
+  }
   if (enemy.kind === 'dive_seagull') {
     updateDiveSeagull(enemy, target, aliveHeroes, cameraMinX, cameraMaxX, cb);
     return;
@@ -342,11 +420,17 @@ export function updateEnemy(
   if (enemy.state === 'windup') {
     enemy.stateFrame++;
     if (enemy.stateFrame >= enemy.stateDuration) {
-      if ((enemy.kind === 'unicycle_bruiser' && enemy.mounted) || enemy.kind === 'bouncer_bruiser') {
+      if (
+        (enemy.kind === 'unicycle_bruiser' && enemy.mounted) ||
+        enemy.kind === 'bouncer_bruiser' ||
+        (enemy.kind === 'viking_cosplayer' && enemy.shieldHp > 0)
+      ) {
         enemy.state = 'charge';
         enemy.stateFrame = 0;
         enemy.stateDuration = 32;
-        enemy.vx = enemy.facing * (enemy.kind === 'bouncer_bruiser' ? 6.2 : 6.8);
+        enemy.vx =
+          enemy.facing *
+          (enemy.kind === 'bouncer_bruiser' ? 6.2 : enemy.kind === 'viking_cosplayer' ? 6.6 : 6.8);
         enemy.hitDone = false;
       } else {
         enemy.state = 'attack';
@@ -438,11 +522,23 @@ export function updateEnemy(
         for (const h of aliveHeroes) {
           const hitX = enemy.x + enemy.facing * 28;
           if (Math.abs(h.x - hitX) < 34 && Math.abs(h.y - enemy.y) < HIT_DEPTH_TOLERANCE) {
+            const heavyHit =
+              enemy.kind === 'unicycle_bruiser' ||
+              enemy.kind === 'viking_cosplayer' ||
+              enemy.kind === 'minimalist_thug';
             cb.damageHero(
               h,
-              enemy.kind === 'unicycle_bruiser' ? 14 : 9,
-              enemy.facing * 3.8,
-              enemy.kind === 'unicycle_bruiser'
+              enemy.kind === 'viking_cosplayer'
+                ? 15
+                : enemy.kind === 'unicycle_bruiser'
+                  ? 14
+                  : enemy.kind === 'minimalist_thug'
+                    ? 12
+                    : enemy.kind === 'hygge_assassin'
+                      ? 11
+                      : 9,
+              enemy.facing * (heavyHit ? 4.4 : 3.8),
+              enemy.kind === 'unicycle_bruiser' || enemy.kind === 'viking_cosplayer'
             );
           }
         }
@@ -450,22 +546,27 @@ export function updateEnemy(
     }
     if (enemy.stateFrame >= enemy.stateDuration) {
       enemy.state = 'approach';
-      enemy.aiCooldown = enemy.kind === 'hipster_ninja' ? 36 : 52;
+      enemy.aiCooldown =
+        enemy.kind === 'hipster_ninja' || enemy.kind === 'hygge_assassin' ? 32 : 48;
     }
     return;
   }
 
   enemy.facing = dx >= 0 ? 1 : -1;
   const speed =
-    enemy.kind === 'hipster_ninja'
-      ? 2.55
-      : enemy.kind === 'tracksuit_goon'
-        ? 2.35
-        : enemy.kind === 'unicycle_bruiser' && enemy.mounted
-          ? 2.3
-          : enemy.kind === 'bouncer_bruiser'
-            ? 1.75
-            : 1.8;
+    enemy.kind === 'hygge_assassin'
+      ? 2.75
+      : enemy.kind === 'hipster_ninja'
+        ? 2.55
+        : enemy.kind === 'tracksuit_goon' || enemy.kind === 'minimalist_thug'
+          ? 2.38
+          : enemy.kind === 'unicycle_bruiser' && enemy.mounted
+            ? 2.3
+            : enemy.kind === 'viking_cosplayer'
+              ? 1.92
+              : enemy.kind === 'bouncer_bruiser'
+                ? 1.75
+                : 1.8;
 
   const stopDist = enemy.kind === 'aggressive_barista' ? 58 : 44;
   if (Math.abs(dx) > stopDist) enemy.x += Math.sign(dx) * speed;
@@ -478,7 +579,9 @@ export function updateEnemy(
       Math.abs(dx) < 235 &&
       Math.abs(dx) > 86;
     const canCharge =
-      ((enemy.kind === 'unicycle_bruiser' && enemy.mounted) || enemy.kind === 'bouncer_bruiser') &&
+      ((enemy.kind === 'unicycle_bruiser' && enemy.mounted) ||
+        enemy.kind === 'bouncer_bruiser' ||
+        (enemy.kind === 'viking_cosplayer' && enemy.shieldHp > 0)) &&
       Math.abs(dx) < 245 &&
       Math.abs(dx) > 74;
 
@@ -799,6 +902,133 @@ function updateSubZeroBoss(
     boss.state = 'windup';
     boss.stateFrame = 0;
     boss.stateDuration = boss.phase === 2 ? 18 : 26;
+  }
+
+  clampEnemyBounds(boss, cameraMinX + 24, cameraMaxX - 24);
+}
+
+function updateBaronFlatpackBoss(
+  boss: EnemyEntity,
+  target: HeroEntity,
+  heroes: HeroEntity[],
+  cameraMinX: number,
+  cameraMaxX: number,
+  cb: EnemyCallbacks
+): void {
+  const dx = target.x - boss.x;
+  const dy = target.y - boss.y;
+  const speedMult = boss.phase === 2 ? 1.28 : 1.0;
+
+  if (boss.state === 'windup') {
+    boss.stateFrame++;
+    if (boss.stateFrame >= boss.stateDuration) {
+      const pattern = boss.attackPattern % 3;
+      boss.attackPattern++;
+      boss.hitDone = false;
+
+      if (pattern === 0) {
+        // Pattern 0: ALLEN-KEY HAMMER SLAM LUNGE!
+        boss.state = 'charge';
+        boss.stateFrame = 0;
+        boss.stateDuration = 28;
+        boss.vx = boss.facing * (7.5 * speedMult);
+        cb.spawnText(boss.x, boss.y, 120, 'ALLEN-KEY SLAM!', '#4cc9f0', 1.12);
+      } else if (pattern === 1) {
+        // Pattern 1: HEX-BOLT BARRAGE — spinning chrome/gold flatpack hex bolts!
+        boss.state = 'attack';
+        boss.stateFrame = 0;
+        boss.stateDuration = 28;
+        cb.spawnText(boss.x, boss.y, 120, 'HEX-BOLT BARRAGE!', '#ffd100', 1.12);
+        const spreads = boss.phase === 2 ? [-1.1, 0, 1.1] : [-0.65, 0.65];
+        spreads.forEach((spread) => {
+          const sx = boss.x + boss.facing * 32;
+          cb.spawnProjectile({
+            id: nextUid('bolt'),
+            kind: 'flatpack_bolt',
+            owner: 'enemy',
+            ownerId: boss.id,
+            x: sx,
+            y: boss.y,
+            z: 52,
+            prevX: sx,
+            prevY: boss.y,
+            prevZ: 52,
+            vx: boss.facing * (7.6 * speedMult),
+            vy: spread * 1.6,
+            vz: 0,
+            radius: 15,
+            damage: 15,
+            piercing: false,
+            breaksShield: false,
+            knockdown: false,
+            life: 84,
+            maxLife: 84,
+            hitIds: new Set(),
+            spinAngle: 0,
+          });
+        });
+        cb.playSound('heavy');
+      } else {
+        // Pattern 2: FLATPACK QUAKE — radial electric hammer shockwave!
+        boss.state = 'special';
+        boss.stateFrame = 0;
+        boss.stateDuration = 34;
+        cb.playSound('suplex');
+        cb.spawnText(boss.x, boss.y, 122, 'FLATPACK QUAKE!', '#ffd100', 1.2);
+        cb.spawnParticles(boss.x, boss.y, 46, '#4cc9f0', 30, 5.8, true, 'lightning');
+        for (const h of heroes) {
+          if (Math.abs(h.x - boss.x) < 120 && Math.abs(h.y - boss.y) < 52) {
+            cb.damageHero(h, 19, Math.sign(h.x - boss.x || 1) * 6.8, true);
+          }
+        }
+      }
+    }
+    return;
+  }
+
+  if (boss.state === 'charge') {
+    boss.stateFrame++;
+    boss.x += boss.vx;
+    boss.vx *= 0.94;
+    if (boss.stateFrame % 3 === 0) {
+      cb.spawnParticles(boss.x + boss.facing * 26, boss.y, 40, '#ffd100', 4, 2.8, true, 'lightning');
+    }
+    if (!boss.hitDone && boss.stateFrame >= 6 && boss.stateFrame <= 20) {
+      for (const h of heroes) {
+        if (Math.abs(h.x - (boss.x + boss.facing * 32)) < 56 && Math.abs(h.y - boss.y) < HIT_DEPTH_TOLERANCE + 6) {
+          cb.damageHero(h, 19, boss.facing * 7.0, true);
+          boss.hitDone = true;
+        }
+      }
+    }
+    if (boss.stateFrame >= boss.stateDuration) {
+      boss.state = 'approach';
+      boss.vx = 0;
+      boss.aiCooldown = boss.phase === 2 ? 28 : 44;
+    }
+    clampEnemyBounds(boss, cameraMinX + 24, cameraMaxX - 24);
+    return;
+  }
+
+  if (boss.state === 'attack' || boss.state === 'special') {
+    boss.stateFrame++;
+    if (boss.stateFrame >= boss.stateDuration) {
+      boss.state = 'approach';
+      boss.aiCooldown = boss.phase === 2 ? 28 : 44;
+    }
+    return;
+  }
+
+  boss.facing = dx >= 0 ? 1 : -1;
+  const moveSpd = 2.25 * speedMult;
+  if (Math.abs(dx) > 96) boss.x += Math.sign(dx) * moveSpd;
+  else if (Math.abs(dx) < 58) boss.x -= Math.sign(dx || 1) * (moveSpd * 0.6);
+  if (Math.abs(dy) > 10) boss.y += Math.sign(dy) * (moveSpd * 0.8);
+
+  if (boss.aiCooldown === 0 && Math.abs(dy) < 28) {
+    boss.state = 'windup';
+    boss.stateFrame = 0;
+    boss.stateDuration = boss.phase === 2 ? 17 : 25;
   }
 
   clampEnemyBounds(boss, cameraMinX + 24, cameraMaxX - 24);

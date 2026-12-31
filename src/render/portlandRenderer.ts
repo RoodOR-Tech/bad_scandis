@@ -321,73 +321,279 @@ export class PortlandRenderer {
       const idx = Math.floor(wx / modW);
 
       if (wx < 1320) {
-        // ZONE 1: BURNSIDE STREET — weathered brick, recessed alleys, fire escapes, condensation bar windows!
-        const alleyW = idx % 2 === 1 ? 34 : 0;
-        const bldgW = modW - alleyW;
+        // ZONE 1: PORTLAND BURNSIDE VARIED PNW BLOCKS (4 distinct real-world locales — no repeating brick walls!)
+        const variant = idx % 4;
 
-        // Recessed Dark Alleyway with Dumpster & Steam Vent!
-        if (alleyW > 0) {
+        if (variant === 0) {
+          // VARIANT 0: PNW CEDAR-TIMBER & CORRUGATED-STEEL CRAFT BREWPUB + DOUGLAS FIRS
+          // Towering dark PNW Douglas-fir silhouettes rising behind the roofline
+          for (let t = 0; t < 3; t++) {
+            const tx = sx + 22 + t * 84;
+            ctx.fillStyle = '#0c1c1e';
+            ctx.beginPath();
+            ctx.moveTo(tx, 16 + (t % 2) * 8);
+            ctx.lineTo(tx - 24, 72);
+            ctx.lineTo(tx + 24, 72);
+            ctx.closePath();
+            ctx.fill();
+            ctx.beginPath();
+            ctx.moveTo(tx, 34 + (t % 2) * 6);
+            ctx.lineTo(tx - 30, 92);
+            ctx.lineTo(tx + 30, 92);
+            ctx.closePath();
+            ctx.fill();
+          }
+
+          // Pitched corrugated galvanized-steel roof
+          ctx.fillStyle = '#24303b';
+          ctx.beginPath();
+          ctx.moveTo(sx + 4, 70);
+          ctx.lineTo(sx + 108, 46);
+          ctx.lineTo(sx + modW - 4, 70);
+          ctx.closePath();
+          ctx.fill();
+          ctx.strokeStyle = '#475c6e';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(sx + 4, 70);
+          ctx.lineTo(sx + 108, 46);
+          ctx.lineTo(sx + modW - 4, 70);
+          ctx.stroke();
+
+          // Warm horizontal Pacific Northwest cedar-timber plank facade
+          ctx.fillStyle = '#452b1d';
+          ctx.fillRect(sx + 6, 70, modW - 12, 128);
+          for (let py = 72; py < 196; py += 7) {
+            ctx.fillStyle = (py / 7) % 2 === 0 ? '#573623' : '#3d2518';
+            ctx.fillRect(sx + 8, py, modW - 16, 5);
+          }
+          // Heavy vertical dark-steel & timber post-and-beam framing
+          ctx.fillStyle = '#1b2029';
+          ctx.fillRect(sx + 6, 70, 7, 128);
+          ctx.fillRect(sx + modW - 13, 70, 7, 128);
+          ctx.fillRect(sx + 132, 70, 6, 128);
+
+          // Steaming copper-kettle taproom panoramic window
+          ctx.fillStyle = '#13161f';
+          ctx.fillRect(sx + 18, 126, 108, 62);
+          const tapGrad = ctx.createLinearGradient(0, 128, 0, 186);
+          tapGrad.addColorStop(0, '#ffe08a');
+          tapGrad.addColorStop(0.55, '#cf7d2b');
+          tapGrad.addColorStop(1, '#3d2218');
+          ctx.fillStyle = tapGrad;
+          ctx.fillRect(sx + 21, 129, 102, 56);
+          // Copper brew kettles & patron silhouettes inside
+          ctx.fillStyle = '#9e5324';
+          ctx.fillRect(sx + 28, 140, 20, 32);
+          ctx.fillRect(sx + 54, 142, 18, 30);
+          ctx.fillStyle = 'rgba(20, 14, 18, 0.72)';
+          ctx.fillRect(sx + 21, 168, 102, 17);
+          ctx.fillRect(sx + 88, 152, 14, 18);
+          // Glass rain-condensation streaks
+          ctx.fillStyle = 'rgba(210, 240, 255, 0.24)';
+          ctx.fillRect(sx + 34, 129, 2, 54);
+          ctx.fillRect(sx + 76, 129, 3, 52);
+
+          // Timber taproom door & brass keg barrel outside
+          ctx.fillStyle = '#141720';
+          ctx.fillRect(sx + 144, 134, 48, 64);
+          ctx.fillStyle = '#2d4559';
+          ctx.fillRect(sx + 150, 140, 36, 26);
+          ctx.fillStyle = '#f5c242';
+          ctx.fillRect(sx + 158, 148, 20, 7);
+
+          // Slanted corrugated rain awning
+          ctx.fillStyle = '#2a3a45';
+          ctx.fillRect(sx + 14, 114, modW - 28, 10);
+          ctx.fillStyle = '#4e6778';
+          ctx.fillRect(sx + 14, 114, modW - 28, 2);
+
+          // Glowing amber CRAFT BREW sign
+          const fl0 = Math.sin(tick * 0.14 + idx * 1.9) > -0.92 ? 1 : 0.45;
+          ctx.save();
+          ctx.fillStyle = '#121621';
+          ctx.fillRect(sx + 36, 80, 148, 26);
+          ctx.globalAlpha = fl0;
+          ctx.strokeStyle = '#f5c242';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(sx + 39, 83, 142, 20);
+          ctx.fillStyle = '#ffe588';
+          ctx.font = 'bold 13px monospace';
+          ctx.textAlign = 'center';
+          ctx.fillText('CRAFT BREW', sx + 110, 98);
+          ctx.restore();
+
+          lights.push({
+            x: wx + 110,
+            y: 96,
+            radius: 125,
+            color: '#f5c242',
+            intensity: 0.32 * fl0,
+            reflectInPuddles: true,
+          });
+        } else if (variant === 1) {
+          // VARIANT 1: OPEN BURNSIDE DOUGLAS-FIR POCKET PARK & SILVER AIRSTREAM COFFEE KIOSK!
+          // Open misty sky — NO brick wall! Layered PNW evergreen forest grove
+          for (let f = 0; f < 5; f++) {
+            const fx = sx + 18 + f * 46;
+            const fh = 128 + (f % 2) * 24;
+            ctx.fillStyle = f % 2 === 0 ? '#0c1f22' : '#122c2e';
+            ctx.fillRect(fx - 4, 198 - fh + 42, 8, fh - 42);
+            for (let tier = 0; tier < 4; tier++) {
+              const ty = 198 - fh + tier * 22;
+              const tw = 14 + tier * 9;
+              ctx.beginPath();
+              ctx.moveTo(fx, ty);
+              ctx.lineTo(fx - tw, ty + 28);
+              ctx.lineTo(fx + tw, ty + 28);
+              ctx.closePath();
+              ctx.fill();
+            }
+          }
+
+          // Low mossy basalt park stone wall & wrought-iron fence
+          ctx.fillStyle = '#242b33';
+          ctx.fillRect(sx, 168, modW, 30);
+          ctx.fillStyle = '#36434d';
+          ctx.fillRect(sx, 166, modW, 4);
+          ctx.fillStyle = '#151b24';
+          for (let p = 6; p < modW; p += 14) {
+            ctx.fillRect(sx + p, 146, 2, 22);
+          }
+          ctx.fillRect(sx, 146, modW, 2);
+
+          // Warm Edison bulb festoon draped between fir trunks
+          ctx.strokeStyle = '#283342';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(sx + 4, 96);
+          ctx.quadraticCurveTo(sx + modW / 2, 120, sx + modW - 4, 96);
+          ctx.stroke();
+          for (let b = 0; b < 6; b++) {
+            const bx = sx + 22 + b * 35;
+            const by = 102 + Math.sin((b / 5) * Math.PI) * 12;
+            ctx.fillStyle = b % 2 === 0 ? '#ffe588' : '#ffb85c';
+            ctx.fillRect(bx - 2, by - 2, 4, 4);
+          }
+
+          // Iconic Rounded Polished-Aluminum Airstream Espresso Trailer ("ROASTERS")
+          ctx.fillStyle = '#121821';
+          ctx.fillRect(sx + 32, 126, 156, 66);
+          const airGrad = ctx.createLinearGradient(0, 124, 0, 190);
+          airGrad.addColorStop(0, '#dce8f5');
+          airGrad.addColorStop(0.35, '#8fa3b8');
+          airGrad.addColorStop(0.7, '#5a6e82');
+          airGrad.addColorStop(1, '#313d4d');
+          ctx.fillStyle = airGrad;
+          ctx.beginPath();
+          ctx.roundRect(sx + 34, 124, 152, 64, 18);
+          ctx.fill();
+          // Cyan espresso stripe & glowing serving hatch
+          ctx.fillStyle = '#1c7c8c';
+          ctx.fillRect(sx + 36, 166, 148, 8);
+          ctx.fillStyle = '#fff0b8';
+          ctx.fillRect(sx + 60, 138, 88, 26);
+          ctx.fillStyle = 'rgba(26, 20, 28, 0.55)';
+          ctx.fillRect(sx + 60, 154, 88, 10);
+          // Rising espresso steam wisps
+          ctx.fillStyle = 'rgba(220, 240, 255, 0.24)';
+          const sY = 122 - ((tick * 0.55 + idx * 13) % 24);
+          ctx.fillRect(sx + 92, Math.round(sY), 8, 14);
+          ctx.fillRect(sx + 106, Math.round(sY) - 6, 6, 12);
+          // Wheels
+          ctx.fillStyle = '#0d1017';
+          ctx.fillRect(sx + 56, 184, 22, 12);
+          ctx.fillRect(sx + 142, 184, 22, 12);
+
+          // Glowing cyan ROASTERS sign atop trailer
+          ctx.fillStyle = '#0e1520';
+          ctx.fillRect(sx + 58, 104, 104, 18);
+          ctx.strokeStyle = '#5ce1e6';
+          ctx.lineWidth = 1.8;
+          ctx.strokeRect(sx + 60, 106, 100, 14);
+          ctx.fillStyle = '#8ef5f8';
+          ctx.font = 'bold 11px monospace';
+          ctx.textAlign = 'center';
+          ctx.fillText('ROASTERS', sx + 110, 117);
+
+          lights.push({
+            x: wx + 110,
+            y: 136,
+            radius: 128,
+            color: '#5ce1e6',
+            intensity: 0.3,
+            reflectInPuddles: true,
+          });
+        } else if (variant === 2) {
+          // VARIANT 2: HISTORIC OLD TOWN BRICK CORNER + ICONIC PORTLAND "WHITE STAG" ROOFTOP NEON!
+          const alleyW = 34;
+          const bldgW = modW - alleyW;
+
+          // Recessed Dark Alleyway with Dumpster & Steam Vent
           ctx.fillStyle = '#0c0f1a';
           ctx.fillRect(sx + bldgW, 64, alleyW, 134);
-          // Back alley brick & dumpster silhouette
           ctx.fillStyle = '#182421';
           ctx.fillRect(sx + bldgW + 4, 162, 24, 24);
           ctx.fillStyle = '#0e1614';
           ctx.fillRect(sx + bldgW + 3, 159, 26, 4);
-          // Rising alley steam wisps
-          ctx.fillStyle = 'rgba(180, 210, 240, 0.12)';
+          ctx.fillStyle = 'rgba(180, 210, 240, 0.14)';
           const stY = 148 - ((tick * 0.6 + idx * 17) % 38);
           ctx.fillRect(sx + bldgW + 10, Math.round(stY), 12, 18);
-        }
 
-        // Textured Weathered Brick Facade (from pre-baked offscreen tile!)
-        if (this.brickTile) {
+          // Pre-baked Weathered Brick Facade
+          if (this.brickTile) {
+            ctx.save();
+            ctx.beginPath();
+            ctx.rect(sx, 62, bldgW, 136);
+            ctx.clip();
+            ctx.drawImage(this.brickTile, sx, 62);
+            ctx.drawImage(this.brickTile, sx + 128, 62);
+            ctx.drawImage(this.brickTile, sx, 190);
+            ctx.restore();
+          } else {
+            ctx.fillStyle = '#2b1c24';
+            ctx.fillRect(sx, 62, bldgW, 136);
+          }
+
+          // Iconic Rooftop Steel Scaffolding + Glowing Portland "WHITE STAG / BURNSIDE" Billboard!
+          ctx.fillStyle = '#151a26';
+          ctx.fillRect(sx + 18, 22, 148, 38);
+          ctx.fillStyle = '#2c354a';
+          ctx.fillRect(sx + 26, 56, 4, 10);
+          ctx.fillRect(sx + 154, 56, 4, 10);
+          const fl2 = Math.sin(tick * 0.16 + idx * 2.3) > -0.9 ? 1 : 0.35;
           ctx.save();
-          ctx.beginPath();
-          ctx.rect(sx, 58, bldgW, 140);
-          ctx.clip();
-          ctx.drawImage(this.brickTile, sx, 58);
-          ctx.drawImage(this.brickTile, sx + 128, 58);
-          ctx.drawImage(this.brickTile, sx, 186);
+          ctx.globalAlpha = fl2;
+          ctx.strokeStyle = '#ff4d8d';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(sx + 21, 25, 142, 32);
+          // Stylized glowing white leaping stag neon silhouette on left of sign
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(sx + 30, 39, 14, 5);
+          ctx.fillRect(sx + 40, 33, 5, 8);
+          ctx.fillRect(sx + 42, 29, 2, 5); // antlers
+          ctx.fillRect(sx + 45, 30, 2, 4);
+          ctx.fillRect(sx + 29, 44, 3, 6);
+          ctx.fillRect(sx + 41, 44, 3, 6);
+          ctx.fillStyle = '#ff4d8d';
+          ctx.font = 'bold 13px monospace';
+          ctx.textAlign = 'center';
+          ctx.fillText('BURNSIDE', sx + 106, 42);
+          ctx.fillStyle = '#5ce1e6';
+          ctx.font = 'bold 8px monospace';
+          ctx.fillText('OLD TOWN PDX', sx + 106, 52);
           ctx.restore();
-        } else {
-          ctx.fillStyle = '#2b1c24';
-          ctx.fillRect(sx, 58, bldgW, 140);
-        }
-        // Subtle per-building color tint so adjacent blocks feel distinct
-        ctx.fillStyle =
-          idx % 3 === 0
-            ? 'rgba(30, 14, 24, 0.25)'
-            : idx % 3 === 1
-              ? 'rgba(14, 26, 36, 0.3)'
-              : 'rgba(38, 28, 16, 0.22)';
-        ctx.fillRect(sx, 58, bldgW, 140);
 
-        // Cornice & Rooftop parapet
-        ctx.fillStyle = '#15121d';
-        ctx.fillRect(sx, 52, bldgW, 9);
-        ctx.fillStyle = '#383047';
-        ctx.fillRect(sx, 59, bldgW, 2);
-
-        // Drainpipe down left edge
-        ctx.fillStyle = '#222a38';
-        ctx.fillRect(sx + 4, 61, 4, 136);
-        ctx.fillStyle = '#48556e';
-        ctx.fillRect(sx + 5, 61, 1, 136);
-
-        // Upper-story apartment windows + Wrought-Iron Fire Escape!
-        for (let uw = 0; uw < 2; uw++) {
-          const uwx = sx + 22 + uw * 74;
-          ctx.fillStyle = '#121622';
-          ctx.fillRect(uwx, 72, 34, 34);
-          ctx.fillStyle = (idx + uw) % 2 === 0 ? 'rgba(245, 198, 108, 0.34)' : 'rgba(62, 92, 135, 0.32)';
-          ctx.fillRect(uwx + 3, 75, 28, 28);
-          ctx.fillStyle = '#1b2030';
-          ctx.fillRect(uwx + 16, 75, 2, 28);
-          ctx.fillRect(uwx + 3, 88, 28, 2);
-        }
-        // Wrought-iron fire escape balcony & diagonal stairs
-        if (idx % 2 === 0) {
+          // Cornice & Wrought-Iron Fire Escape
+          ctx.fillStyle = '#15121d';
+          ctx.fillRect(sx, 58, bldgW, 8);
+          for (let uw = 0; uw < 2; uw++) {
+            const uwx = sx + 20 + uw * 76;
+            ctx.fillStyle = '#121622';
+            ctx.fillRect(uwx, 74, 34, 32);
+            ctx.fillStyle = uw === 0 ? 'rgba(245, 198, 108, 0.36)' : 'rgba(62, 92, 135, 0.32)';
+            ctx.fillRect(uwx + 3, 77, 28, 26);
+          }
           ctx.strokeStyle = '#121621';
           ctx.lineWidth = 2;
           ctx.strokeRect(sx + 16, 98, 118, 14);
@@ -395,82 +601,107 @@ export class PortlandRenderer {
           ctx.moveTo(sx + 30, 112);
           ctx.lineTo(sx + 74, 136);
           ctx.stroke();
-          for (let bar = 24; bar < 130; bar += 10) {
-            ctx.fillStyle = '#141926';
-            ctx.fillRect(sx + bar, 98, 2, 14);
+
+          // Striped crimson awning & warm bar window
+          for (let st = 0; st < bldgW - 20; st += 12) {
+            ctx.fillStyle = (st / 12) % 2 === 0 ? '#781f32' : '#541523';
+            ctx.fillRect(sx + 10 + st, 126, 12, 13);
           }
+          ctx.fillStyle = '#121521';
+          ctx.fillRect(sx + 16, 144, 88, 48);
+          const winGrad = ctx.createLinearGradient(0, 146, 0, 190);
+          winGrad.addColorStop(0, '#ffd470');
+          winGrad.addColorStop(0.55, '#c97b36');
+          winGrad.addColorStop(1, '#3d2424');
+          ctx.fillStyle = winGrad;
+          ctx.fillRect(sx + 19, 147, 82, 42);
+          ctx.fillStyle = 'rgba(24, 16, 28, 0.72)';
+          ctx.fillRect(sx + 19, 172, 82, 17);
+          ctx.fillStyle = '#12141f';
+          ctx.fillRect(sx + 118, 144, 42, 54);
+          ctx.fillStyle = '#ff4d8d';
+          ctx.fillRect(sx + 129, 157, 20, 7);
+
+          lights.push({
+            x: wx + 94,
+            y: 44,
+            radius: 138,
+            color: '#ff4d8d',
+            intensity: 0.34 * fl2,
+            reflectInPuddles: true,
+          });
+        } else {
+          // VARIANT 3: POWELL'S-STYLE MID-CENTURY CONCRETE & GLASS INDIE BOOKSTORE / VINYL CORNER!
+          ctx.fillStyle = '#2d3745';
+          ctx.fillRect(sx + 2, 52, modW - 4, 146);
+          // Brushed architectural concrete vertical fins & Art-Deco teal banding
+          ctx.fillStyle = '#404e61';
+          ctx.fillRect(sx + 2, 52, 12, 146);
+          ctx.fillRect(sx + modW - 14, 52, 12, 146);
+          ctx.fillStyle = '#1c5d6b';
+          ctx.fillRect(sx + 2, 52, modW - 4, 10);
+          ctx.fillRect(sx + 2, 114, modW - 4, 6);
+
+          // Double-height wrap-around illuminated glass storefront (bookshelves & vinyl crates!)
+          ctx.fillStyle = '#121722';
+          ctx.fillRect(sx + 18, 124, modW - 36, 70);
+          const bookGrad = ctx.createLinearGradient(0, 126, 0, 192);
+          bookGrad.addColorStop(0, '#ffe8b8');
+          bookGrad.addColorStop(0.6, '#d9a45b');
+          bookGrad.addColorStop(1, '#4a362d');
+          ctx.fillStyle = bookGrad;
+          ctx.fillRect(sx + 21, 127, modW - 42, 64);
+          // Colorful illuminated book & vinyl shelf stacks inside glass
+          const spineCols = ['#c43b4b', '#2b7a78', '#e3b23c', '#3d5a80', '#9b4dca'];
+          for (let sh = 0; sh < 3; sh++) {
+            const sy = 138 + sh * 16;
+            ctx.fillStyle = '#261e26';
+            ctx.fillRect(sx + 25, sy + 11, modW - 50, 3);
+            for (let b = 0; b < 14; b++) {
+              ctx.fillStyle = spineCols[(b + sh * 2) % spineCols.length];
+              ctx.fillRect(sx + 28 + b * 11, sy, 8, 11);
+            }
+          }
+          // Vertical glass mullions & specular reflection
+          ctx.fillStyle = '#18202c';
+          ctx.fillRect(sx + 80, 124, 4, 70);
+          ctx.fillRect(sx + 140, 124, 4, 70);
+          ctx.fillStyle = 'rgba(200, 240, 255, 0.22)';
+          ctx.fillRect(sx + 32, 127, 4, 62);
+          ctx.fillRect(sx + 150, 127, 3, 62);
+
+          // Upper concrete mezzanine windows
+          for (let m = 0; m < 3; m++) {
+            ctx.fillStyle = '#161f2b';
+            ctx.fillRect(sx + 24 + m * 58, 70, 44, 34);
+            ctx.fillStyle = m === 1 ? 'rgba(136, 255, 102, 0.24)' : 'rgba(255, 224, 140, 0.3)';
+            ctx.fillRect(sx + 27 + m * 58, 73, 38, 28);
+          }
+
+          // Vertical neon marquee: POWELL'S VINYL
+          const fl3 = Math.sin(tick * 0.12 + idx * 1.4) > -0.92 ? 1 : 0.4;
+          ctx.save();
+          ctx.fillStyle = '#0e141f';
+          ctx.fillRect(sx + 28, 92, 164, 24);
+          ctx.globalAlpha = fl3;
+          ctx.strokeStyle = '#88ff66';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(sx + 31, 95, 158, 18);
+          ctx.fillStyle = '#b7ff9e';
+          ctx.font = 'bold 12px monospace';
+          ctx.textAlign = 'center';
+          ctx.fillText("POWELL'S VINYL", sx + 110, 108);
+          ctx.restore();
+
+          lights.push({
+            x: wx + 110,
+            y: 106,
+            radius: 124,
+            color: '#88ff66',
+            intensity: 0.28 * fl3,
+            reflectInPuddles: true,
+          });
         }
-
-        // Corrugated / Striped Rain-Dripping Awning
-        const awnCol = idx % 2 === 0 ? '#781f32' : '#1b5463';
-        const awnAlt = idx % 2 === 0 ? '#541523' : '#123945';
-        for (let st = 0; st < bldgW - 20; st += 12) {
-          ctx.fillStyle = (st / 12) % 2 === 0 ? awnCol : awnAlt;
-          ctx.fillRect(sx + 10 + st, 124, 12, 14);
-        }
-        ctx.fillStyle = 'rgba(0,0,0,0.38)';
-        ctx.fillRect(sx + 10, 138, bldgW - 20, 4);
-
-        // Detailed Storefront Bar / Vinyl Window (warm interior silhouettes + glass condensation!)
-        ctx.fillStyle = '#121521';
-        ctx.fillRect(sx + 16, 144, 88, 48);
-        const winGrad = ctx.createLinearGradient(0, 146, 0, 190);
-        winGrad.addColorStop(0, '#ffd470');
-        winGrad.addColorStop(0.55, '#c97b36');
-        winGrad.addColorStop(1, '#3d2424');
-        ctx.fillStyle = winGrad;
-        ctx.fillRect(sx + 19, 147, 82, 42);
-        // Interior hanging bar lamps & bottle/booth silhouettes
-        ctx.fillStyle = 'rgba(24, 16, 28, 0.72)';
-        ctx.fillRect(sx + 19, 172, 82, 17); // bar counter silhouette
-        ctx.fillRect(sx + 32, 162, 6, 10);
-        ctx.fillRect(sx + 44, 160, 5, 12);
-        ctx.fillRect(sx + 76, 158, 12, 14); // patron silhouette
-        // Vertical glass condensation streaks & specular pane line
-        ctx.fillStyle = 'rgba(200, 235, 255, 0.22)';
-        ctx.fillRect(sx + 26, 147, 2, 40);
-        ctx.fillRect(sx + 68, 147, 3, 38);
-        ctx.fillRect(sx + 89, 147, 2, 42);
-
-        // Recessed Bar Entrance Door with glowing OPEN sign
-        ctx.fillStyle = '#12141f';
-        ctx.fillRect(sx + 118, 144, 42, 54);
-        ctx.fillStyle = '#243a54';
-        ctx.fillRect(sx + 123, 149, 32, 24);
-        ctx.fillStyle = '#ff4d8d';
-        ctx.fillRect(sx + 129, 157, 20, 7);
-
-        // Mounted Glass-Tube Neon Sign with Metal Backing Frame & Organic Flicker!
-        const signs = ['BURNSIDE', 'CRAFT BREW', 'VINYL BAR', 'ARCADE', 'ROASTERS', 'DONUTS'];
-        const cols = ['#ff4d8d', '#f5c242', '#5ce1e6', '#88ff66', '#ff8c42', '#ff66cc'];
-        const label = signs[idx % signs.length];
-        const col = cols[idx % cols.length];
-        const flicker = Math.sin(tick * 0.16 + idx * 2.3) > -0.9 ? 1 : 0.3;
-
-        ctx.save();
-        ctx.fillStyle = '#0c0f1a';
-        ctx.fillRect(sx + 26, 94, 136, 26);
-        ctx.strokeStyle = '#2d374d';
-        ctx.lineWidth = 2;
-        ctx.strokeRect(sx + 26, 94, 136, 26);
-        ctx.globalAlpha = flicker;
-        ctx.strokeStyle = col;
-        ctx.lineWidth = 2;
-        ctx.strokeRect(sx + 29, 97, 130, 20);
-        ctx.fillStyle = col;
-        ctx.font = 'bold 13px monospace';
-        ctx.textAlign = 'center';
-        ctx.fillText(label, sx + 94, 112);
-        ctx.restore();
-
-        lights.push({
-          x: wx + 94,
-          y: 108,
-          radius: 120,
-          color: col,
-          intensity: 0.3 * flicker,
-          reflectInPuddles: true,
-        });
       } else if (wx < 2420) {
         // ZONE 2: PORTLAND FOOD CART PODS — weathered plank fence, Edison string bulbs, detailed trailers!
         ctx.fillStyle = '#1b1621';
@@ -526,14 +757,45 @@ export class PortlandRenderer {
           reflectInPuddles: true,
         });
       } else if (wx < 3520) {
-        // ZONE 3: UNDER ST. JOHNS BRIDGE — massive weathered concrete piers & cathedral-green riveted steel girders!
+        // ZONE 3: BURNSIDE SKATEPARK UNDER ST. JOHNS BRIDGE — gothic green girders, concrete quarter-pipes & graffiti!
         ctx.fillStyle = '#152026';
         ctx.fillRect(sx, 58, modW, 140);
         ctx.fillStyle = '#29373f';
-        ctx.fillRect(sx + 22, 58, 58, 140);
+        ctx.fillRect(sx + 18, 58, 56, 140);
         ctx.fillStyle = '#1e2a30';
-        ctx.fillRect(sx + 34, 78, 34, 120);
-        // Steel cross-trusses
+        ctx.fillRect(sx + 30, 78, 32, 120);
+
+        // Vibrant street-art graffiti tags painted across the weathered bridge pier!
+        const tagCols = ['#ff4d8d', '#5ce1e6', '#ffe066', '#88ff66'];
+        ctx.fillStyle = tagCols[idx % tagCols.length];
+        ctx.fillRect(sx + 24, 128, 40, 10);
+        ctx.fillStyle = tagCols[(idx + 1) % tagCols.length];
+        ctx.fillRect(sx + 30, 142, 30, 7);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 8px monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(idx % 2 === 0 ? 'PDX' : 'SK8', sx + 44, 136);
+
+        // Poured-concrete Burnside Skatepark quarter-pipe ramp & steel coping rail!
+        ctx.fillStyle = '#38464f';
+        ctx.beginPath();
+        ctx.moveTo(sx + 80, 198);
+        ctx.lineTo(sx + 80, 152);
+        ctx.quadraticCurveTo(sx + 116, 194, sx + 178, 194);
+        ctx.lineTo(sx + 178, 198);
+        ctx.closePath();
+        ctx.fill();
+        // Steel coping edge on ramp lip
+        ctx.fillStyle = '#8fa9b8';
+        ctx.fillRect(sx + 78, 150, 8, 3);
+        ctx.strokeStyle = '#5a6e7a';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(sx + 82, 153);
+        ctx.quadraticCurveTo(sx + 116, 192, sx + 176, 193);
+        ctx.stroke();
+
+        // Gothic Cathedral-Green Steel Bridge Deck & Cross-Trusses
         ctx.fillStyle = '#28594f';
         ctx.fillRect(sx, 56, modW, 16);
         ctx.strokeStyle = '#3c8072';
@@ -546,12 +808,12 @@ export class PortlandRenderer {
 
         // Warm sodium-vapor cobrahead streetlamp
         ctx.fillStyle = '#33424a';
-        ctx.fillRect(sx + 166, 94, 6, 104);
+        ctx.fillRect(sx + 184, 94, 6, 104);
         ctx.fillStyle = '#ffbb55';
-        ctx.fillRect(sx + 154, 94, 20, 5);
+        ctx.fillRect(sx + 172, 94, 20, 5);
 
         lights.push({
-          x: wx + 164,
+          x: wx + 182,
           y: 102,
           radius: 128,
           color: '#ffaa44',

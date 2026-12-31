@@ -29,6 +29,7 @@ import {
   ScooterHazard,
 } from '../engine/types';
 import { ActorRenderer } from '../render/actorRenderer';
+import { DenmarkRenderer } from '../render/denmarkRenderer';
 import { HudRenderer } from '../render/hudRenderer';
 import { LongIslandRenderer } from '../render/longIslandRenderer';
 import { PortlandRenderer } from '../render/portlandRenderer';
@@ -50,12 +51,14 @@ import {
 } from './heroSystem';
 import { createStage1Locks, createStage1Props } from './stage1Data';
 import { createStage2Locks, createStage2Props } from './stage2Data';
+import { createStage3Locks, createStage3Props } from './stage3Data';
 
 export class BadScandisGame {
   public readonly sprites = new SpriteSheetRegistry();
   public readonly vfx = new VfxPools();
   private readonly portland = new PortlandRenderer();
   private readonly longIsland = new LongIslandRenderer();
+  private readonly denmark = new DenmarkRenderer();
   private readonly actors = new ActorRenderer(this.sprites);
   private readonly hud = new HudRenderer();
 
@@ -64,8 +67,8 @@ export class BadScandisGame {
   public tick = 0;
 
   private titleIndex = 0;
-  private selectedStartStage: 1 | 2 = 1;
-  private lastClearedStage: 1 | 2 = 1;
+  private selectedStartStage: 1 | 2 | 3 = 1;
+  private lastClearedStage: 1 | 2 | 3 = 1;
   private selectedHero: HeroId = 'odin';
   private playMode: PlayMode = '1p_duo';
   private menuNavCooldown = 0;
@@ -221,6 +224,78 @@ export class BadScandisGame {
     this.sound.playOverdrive();
   }
 
+  /**
+   * Stage 3: Copenhagen, Denmark — "The Smørrebrød Showdown"
+   * Evolves both heroes to Altered Beast Tier 3 ("STORM-FORGED EINHERJAR": +30% DMG, +40 Max HP, Valhallan sprites & afterimages!)
+   */
+  public startStage3(carryHeroes = false): void {
+    this.phase = 'stage3';
+    this.paused = false;
+    this.cameraX = 0;
+    this.prevCameraX = 0;
+    this.globalHitStopFrames = 0;
+    this.shakeFrames = 0;
+    this.enemies = [];
+    this.projectiles = [];
+    this.pickups = [];
+    this.scooters = [];
+    this.vfx.clear();
+    this.locks = createStage3Locks();
+    this.props = createStage3Props();
+    this.stageClearDelay = 0;
+    this.goArrowWasShown = false;
+    this.stormFlash = 0;
+
+    if (carryHeroes && this.heroes.length > 0) {
+      this.heroes.forEach((h, idx) => {
+        h.x = idx === 0 ? 162 : 108;
+        h.y = idx === 0 ? 256 : 298;
+        h.z = 0;
+        h.prevX = h.x;
+        h.prevY = h.y;
+        h.prevZ = 0;
+        h.facing = 1;
+        h.action = 'idle';
+        h.lives = Math.max(h.lives, 2);
+        applyEvolutionTier(h, 3);
+      });
+    } else {
+      const p2Hero: HeroId = this.selectedHero === 'odin' ? 'ant' : 'odin';
+      this.input.setTwoPlayerKeyboard(this.playMode === '2p_local');
+      if (this.playMode === '1p_solo') {
+        this.heroes = [createHero(0, this.selectedHero, false, 150, 274, 3)];
+      } else if (this.playMode === '1p_duo') {
+        this.heroes = [
+          createHero(0, this.selectedHero, false, 162, 256, 3),
+          createHero(1, p2Hero, true, 108, 298, 3),
+        ];
+      } else {
+        this.heroes = [
+          createHero(0, this.selectedHero, false, 162, 256, 3),
+          createHero(1, p2Hero, false, 108, 298, 3),
+        ];
+      }
+      this.heroes.forEach((h) => applyEvolutionTier(h, 3));
+    }
+
+    // Altered Beast Tier 3 "POWER UP!" lightning callout!
+    for (const h of this.heroes) {
+      const col = h.heroId === 'odin' ? '#ffe066' : '#5ce1e6';
+      this.vfx.spawnParticles(h.x, h.y, 48, col, 28, 5.4, true, 'lightning');
+      this.vfx.spawnText(h.x, h.y, 112, 'POWER UP! LV3 STORM-FORGED!', col, 1.18);
+    }
+
+    // Immediate Nyhavn Canal opening encounter: Hygge Assassin + Minimalist Thug!
+    this.enemies.push(createEnemy('hygge_assassin', 465, 254));
+    this.enemies.push(createEnemy('minimalist_thug', 555, 298));
+
+    this.bannerText = 'STAGE 3: DENMARK — POWER UP! STORM-FORGED EINHERJAR';
+    this.bannerTimer = 190;
+    this.sound.setRainAmbience(false);
+    this.sound.playTheme('portland');
+    this.sound.playOverdrive();
+  }
+
   public startEBikeJoust(): void {
     this.phase = 'ebike_joust';
     this.paused = false;
@@ -234,20 +309,26 @@ export class BadScandisGame {
   public handleCanvasPointer(lx: number, ly: number): void {
     this.sound.unlock();
     if (this.phase === 'title') {
-      if (ly >= 194 && ly < 224) {
+      if (ly >= 176 && ly < 204) {
         this.titleIndex = 0;
         this.selectedStartStage = 1;
         this.sound.playMenuBlip(true);
         this.phase = 'select';
         this.menuNavCooldown = 10;
-      } else if (ly >= 224 && ly < 254) {
+      } else if (ly >= 204 && ly < 232) {
         this.titleIndex = 1;
         this.selectedStartStage = 2;
         this.sound.playMenuBlip(true);
         this.phase = 'select';
         this.menuNavCooldown = 10;
-      } else if (ly >= 254 && ly <= 290) {
+      } else if (ly >= 232 && ly < 260) {
         this.titleIndex = 2;
+        this.selectedStartStage = 3;
+        this.sound.playMenuBlip(true);
+        this.phase = 'select';
+        this.menuNavCooldown = 10;
+      } else if (ly >= 260 && ly <= 292) {
+        this.titleIndex = 3;
         this.sound.playMenuBlip(true);
         this.startEBikeJoust();
       }
@@ -280,7 +361,8 @@ export class BadScandisGame {
       }
       if (ly > 312) {
         this.sound.playMenuBlip(true);
-        if (this.selectedStartStage === 2) this.startStage2(false);
+        if (this.selectedStartStage === 3) this.startStage3(false);
+        else if (this.selectedStartStage === 2) this.startStage2(false);
         else this.startStage1();
       }
       return;
@@ -306,11 +388,11 @@ export class BadScandisGame {
     if (this.phase === 'title') {
       this.sound.playTheme('title');
       if (p1.upPressed || (this.menuNavCooldown === 0 && p1.moveY < -0.5)) {
-        this.titleIndex = (this.titleIndex + 2) % 3;
+        this.titleIndex = (this.titleIndex + 3) % 4;
         this.menuNavCooldown = 14;
         this.sound.playMenuBlip(false);
       } else if (p1.downPressed || (this.menuNavCooldown === 0 && p1.moveY > 0.5)) {
-        this.titleIndex = (this.titleIndex + 1) % 3;
+        this.titleIndex = (this.titleIndex + 1) % 4;
         this.menuNavCooldown = 14;
         this.sound.playMenuBlip(false);
       }
@@ -322,6 +404,10 @@ export class BadScandisGame {
           this.menuNavCooldown = 10;
         } else if (this.titleIndex === 1) {
           this.selectedStartStage = 2;
+          this.phase = 'select';
+          this.menuNavCooldown = 10;
+        } else if (this.titleIndex === 2) {
+          this.selectedStartStage = 3;
           this.phase = 'select';
           this.menuNavCooldown = 10;
         } else {
@@ -351,7 +437,8 @@ export class BadScandisGame {
       }
       if (p1.confirmPressed && this.menuNavCooldown === 0) {
         this.sound.playMenuBlip(true);
-        if (this.selectedStartStage === 2) this.startStage2(false);
+        if (this.selectedStartStage === 3) this.startStage3(false);
+        else if (this.selectedStartStage === 2) this.startStage2(false);
         else this.startStage1();
       }
       return;
@@ -428,12 +515,14 @@ export class BadScandisGame {
     p1: ReturnType<InputManager['getInput']>,
     p2: ReturnType<InputManager['getInput']>
   ): void {
+    const isStage1 = this.phase === 'stage1';
     const isStage2 = this.phase === 'stage2';
+    const isStage3 = this.phase === 'stage3';
     this.prevCameraX = this.cameraX;
     if (this.bannerTimer > 0) this.bannerTimer--;
 
-    // Stage 1 Portland rainstorm lightning & ground splash rings (Stage 2 Long Island has coastal sunset wind & leaves!)
-    if (!isStage2) {
+    // Stage 1 Portland rainstorm lightning & ground splash rings
+    if (isStage1) {
       if (this.stormFlash > 0) {
         this.stormFlash = Math.max(0, this.stormFlash - 0.045);
       }
@@ -463,7 +552,9 @@ export class BadScandisGame {
           this.bannerText = lock.bannerText;
           this.bannerTimer = 150;
           this.spawnLockWave(lock);
-          if (lock.id === 'lock_boss' || lock.id === 'lock_boss_tony') this.sound.playTheme('boss');
+          if (lock.id === 'lock_boss' || lock.id === 'lock_boss_tony' || lock.id === 'lock_boss_baron') {
+            this.sound.playTheme('boss');
+          }
           break;
         }
       }
@@ -541,7 +632,13 @@ export class BadScandisGame {
           } else if (activeLock.id === 'lock_boss_tony') {
             this.lastClearedStage = 2;
             this.stageClearDelay = 120;
-            this.bannerText = 'BIG TONY DEFEATED! NEXT STOP: DENMARK!';
+            this.bannerText = 'BIG TONY DEFEATED! NEXT STOP: COPENHAGEN!';
+            this.bannerTimer = 120;
+            this.totalStageScore = this.heroes.reduce((sum, h) => sum + h.score, 0);
+          } else if (activeLock.id === 'lock_boss_baron') {
+            this.lastClearedStage = 3;
+            this.stageClearDelay = 120;
+            this.bannerText = 'BARON VON FLATPACK DISASSEMBLED! DENMARK CLEAR!';
             this.bannerTimer = 120;
             this.totalStageScore = this.heroes.reduce((sum, h) => sum + h.score, 0);
           } else {
@@ -566,10 +663,13 @@ export class BadScandisGame {
     if (this.stageClearDelay > 0) {
       this.stageClearDelay--;
       if (this.stageClearDelay === 0) {
-        if (isStage2) {
+        if (isStage3) {
           this.phase = 'stage_clear';
           this.menuNavCooldown = 30;
           this.sound.playTheme('victory');
+        } else if (isStage2) {
+          // Seamless Altered Beast World Tour progression: Stage 2 -> Stage 3 Denmark!
+          this.startStage3(true);
         } else {
           this.startEBikeJoust();
         }
@@ -582,7 +682,7 @@ export class BadScandisGame {
       if (prop.flashFrames > 0) prop.flashFrames--;
     }
     this.updatePickups();
-    if (!isStage2) this.updateScooters();
+    if (isStage1) this.updateScooters();
     this.vfx.update(() => this.sound.playShellClink());
 
     if (this.heroes.every((h) => h.action === 'ko')) {
@@ -744,6 +844,12 @@ export class BadScandisGame {
             h.score += 400;
             h.overdrive = Math.min(MAX_OVERDRIVE, h.overdrive + 25);
             this.vfx.spawnText(item.x, item.y, 44, 'BACON EGG & CHEESE!', '#ffae42', 1.08);
+          } else if (item.kind === 'polser') {
+            const heal = Math.round(h.maxHp * 0.4);
+            h.hp = Math.min(h.maxHp, h.hp + heal);
+            h.score += 600;
+            h.overdrive = Math.min(MAX_OVERDRIVE, h.overdrive + 35);
+            this.vfx.spawnText(item.x, item.y, 44, 'HOT POLSER +HP & SP!', '#ff595e', 1.1);
           }
           this.pickups.splice(i, 1);
           break;
@@ -882,7 +988,8 @@ export class BadScandisGame {
       this.vfx.spawnParticles(enemy.x, enemy.y, 44, '#ff4d6d', 18, 4.8, true, 'spark');
       this.vfx.spawnText(enemy.x, enemy.y, 94, enemy.isBoss ? 'BOSS K.O.!!' : 'K.O.!', '#ff4d6d', 1.2);
       if (!enemy.isBoss && Math.random() < 0.24) {
-        const snack = this.phase === 'stage2' ? 'bec_roll' : 'pink_donut';
+        const snack =
+          this.phase === 'stage3' ? 'polser' : this.phase === 'stage2' ? 'bec_roll' : 'pink_donut';
         this.spawnPickup(Math.random() < 0.55 ? 'tallboy' : snack, enemy.x, enemy.y);
       }
     } else if (launchZ > 0 && (!enemy.isBoss || launchZ > 6.2)) {
@@ -1067,6 +1174,7 @@ export class BadScandisGame {
 
     const lights: LightSource[] = [];
     const isStage2 = this.phase === 'stage2';
+    const isStage3 = this.phase === 'stage3';
 
     if (this.phase === 'ebike_joust' && this.ebikeState) {
       renderEBikeJoust(ctx, this.ebikeState, this.projectiles, this.vfx.particles, alpha, this.tick, lights);
@@ -1075,8 +1183,10 @@ export class BadScandisGame {
       ctx.restore();
       renderEBikeHud(ctx, this.ebikeState);
     } else {
-      // Layers 1-3: Locale-Specific Sky, Storefronts, Ground Plane & Puddles!
-      if (isStage2) {
+      // Layers 1-3: Locale-Specific Sky, Landmarks, Ground Plane & Puddles!
+      if (isStage3) {
+        this.denmark.drawBackground(ctx, renderCamX, this.tick, lights);
+      } else if (isStage2) {
         this.longIsland.drawBackground(ctx, renderCamX, this.tick, lights);
       } else {
         this.portland.drawBackground(ctx, renderCamX, this.tick, lights, this.stormFlash);
@@ -1120,14 +1230,16 @@ export class BadScandisGame {
             this.sprites.drawEnemyMirroredReflection(rctx, e, sx, gy, gz, this.tick),
         });
       }
-      if (isStage2) {
+      if (isStage3) {
+        this.denmark.drawActorPuddleReflections(ctx, renderCamX, reflectActors, this.tick);
+      } else if (isStage2) {
         this.longIsland.drawActorPuddleReflections(ctx, renderCamX, reflectActors, this.tick);
       } else {
         this.portland.drawActorPuddleReflections(ctx, renderCamX, reflectActors, this.tick);
       }
       // Ground impact craters/decals & Portland raindrop splash rings
       this.actors.drawDecals(ctx, this.vfx.decals, renderCamX);
-      if (!isStage2) {
+      if (!isStage2 && !isStage3) {
         this.portland.drawSplashRings(ctx, this.vfx.splashes, renderCamX);
       }
 
@@ -1177,8 +1289,10 @@ export class BadScandisGame {
       this.actors.drawShellCasings(ctx, this.vfx.shells, renderCamX);
       this.actors.drawParticles(ctx, this.vfx.particles, renderCamX);
 
-      // Layers 4-5: Locale-Specific Weather (Portland Rain vs Long Island Coastal Wind & Autumn Leaves!)
-      if (isStage2) {
+      // Layers 4-5: Locale-Specific Weather (Portland Rain vs Long Island Sunset Leaves vs Denmark Snow Flurries!)
+      if (isStage3) {
+        this.denmark.drawForegroundAndWeather(ctx, renderCamX, lights, this.tick);
+      } else if (isStage2) {
         this.longIsland.drawForegroundAndWeather(ctx, renderCamX, lights, this.tick);
       } else {
         this.portland.drawForegroundAndLighting(ctx, renderCamX, lights, true);
@@ -1188,21 +1302,29 @@ export class BadScandisGame {
       ctx.restore();
 
       // Unshaken Safe-Area Arcade HUD!
-      const zoneLabel = isStage2
+      const zoneLabel = isStage3
         ? this.cameraX < 1100
-          ? 'MERRICK STRIP MALL'
+          ? 'NYHAVN CANAL'
           : this.cameraX < 2200
-            ? 'BAGEL ROW'
+            ? 'FLATPACK HAUS'
             : this.cameraX < 3300
-              ? 'JONES BEACH BOARDWALK'
-              : "TONY'S PIZZERIA"
-        : this.cameraX < 1100
-          ? 'BURNSIDE STREET'
-          : this.cameraX < 2200
-            ? 'FOOD CART PODS'
-            : this.cameraX < 3300
-              ? 'ST. JOHNS BRIDGE'
-              : 'WATERFRONT ARENA';
+              ? 'TIVOLI GARDENS'
+              : 'ASSEMBLY DOCK'
+        : isStage2
+          ? this.cameraX < 1100
+            ? 'MERRICK STRIP MALL'
+            : this.cameraX < 2200
+              ? 'BAGEL ROW'
+              : this.cameraX < 3300
+                ? 'JONES BEACH BOARDWALK'
+                : "TONY'S PIZZERIA"
+          : this.cameraX < 1100
+            ? 'BURNSIDE STREET'
+            : this.cameraX < 2200
+              ? 'FOOD CART PODS'
+              : this.cameraX < 3300
+                ? 'ST. JOHNS BRIDGE'
+                : 'WATERFRONT ARENA';
 
       const activeLock = this.locks.find((l) => l.active && !l.cleared);
       const boss = this.enemies.find((e) => e.isBoss);
@@ -1220,8 +1342,16 @@ export class BadScandisGame {
         this.bannerText,
         this.bannerTimer,
         this.tick,
-        isStage2 ? 'STAGE 2: LONG ISLAND' : 'STAGE 1: PORTLAND',
-        isStage2 ? 'SUBURBAN FURY • LV2' : 'RAIN, COFFEE & CHAOS'
+        isStage3
+          ? 'STAGE 3: DENMARK'
+          : isStage2
+            ? 'STAGE 2: LONG ISLAND'
+            : 'STAGE 1: PORTLAND',
+        isStage3
+          ? 'SMORREBROD SHOWDOWN • LV3'
+          : isStage2
+            ? 'SUBURBAN FURY • LV2'
+            : 'RAIN, COFFEE & CHAOS'
       );
     }
 
@@ -1238,25 +1368,36 @@ export class BadScandisGame {
         '#5ce1e6'
       );
     } else if (this.phase === 'stage_clear') {
+      const cleared3 = this.lastClearedStage === 3;
       const cleared2 = this.lastClearedStage === 2;
       this.hud.drawOverlayScreen(
         ctx,
-        cleared2 ? 'STAGE 2 CLEAR!' : 'STAGE 1 CLEAR!',
-        cleared2
-          ? 'LONG ISLAND CONQUERED — BIG TONY DEFEATED!'
-          : 'PORTLAND CONQUERED — E-BIKE JOUST COMPLETE',
+        cleared3 ? 'STAGE 3 CLEAR!' : cleared2 ? 'STAGE 2 CLEAR!' : 'STAGE 1 CLEAR!',
+        cleared3
+          ? 'DENMARK CONQUERED — BARON VON FLATPACK DISASSEMBLED!'
+          : cleared2
+            ? 'LONG ISLAND CONQUERED — BIG TONY DEFEATED!'
+            : 'PORTLAND CONQUERED — E-BIKE JOUST COMPLETE',
         [
           `TOTAL ARCADE SCORE: ${this.totalStageScore}`,
-          cleared2 ? 'BOSS DEFEATED: BIG TONY "TWO-SLICES"' : 'BOSS DEFEATED: THE SUB-ZERO CYCLIST',
-          cleared2
-            ? 'NEXT STOP: STAGE 3 — DENMARK ("THE SMORREBROD SHOWDOWN")'
-            : 'NEXT STOP: STAGE 2 — LONG ISLAND, NY ("SUBURBAN FURY")',
-          cleared2
-            ? 'Coming up: Tier 3 Storm-Forged Evolution & Baron Von Flatpack!'
-            : 'Coming up: Tracksuit Goons, Seagulls & Big Tony "Two-Slices"!',
+          cleared3
+            ? 'BOSS DEFEATED: BARON VON FLATPACK'
+            : cleared2
+              ? 'BOSS DEFEATED: BIG TONY "TWO-SLICES"'
+              : 'BOSS DEFEATED: THE SUB-ZERO CYCLIST',
+          cleared3
+            ? 'NEXT STOP: STAGE 4 — GERMANY ("OKTOBERFEST OVERDRIVE")'
+            : cleared2
+              ? 'NEXT STOP: STAGE 3 — DENMARK ("THE SMORREBROD SHOWDOWN")'
+              : 'NEXT STOP: STAGE 2 — LONG ISLAND, NY ("SUBURBAN FURY")',
+          cleared3
+            ? 'Coming up: Tier 4 Valkyrie Warlord Evolution & Autobahn Brawl!'
+            : cleared2
+              ? 'Coming up: Tier 3 Storm-Forged Evolution & Baron Von Flatpack!'
+              : 'Coming up: Tracksuit Goons, Seagulls & Big Tony "Two-Slices"!',
         ],
         'PRESS ENTER / ATTACK TO RETURN TO TITLE',
-        '#ffe066'
+        cleared3 ? '#56e39f' : '#ffe066'
       );
     } else if (this.phase === 'game_over') {
       const score = this.heroes.reduce((s, h) => s + h.score, 0) + (this.ebikeState?.score ?? 0);
@@ -1266,7 +1407,7 @@ export class BadScandisGame {
         'THE SYNDICATE GOT AWAY WITH THE PACKAGE...',
         [
           `FINAL SCORE: ${score}`,
-          'Tip: Use Gungnir Rail-Shot (L) to shatter Barista shields',
+          'Tip: Use Gungnir Rail-Shot (L) to shatter enemy shields',
           'and Fimbulwinter Riff (U) to freeze rushing crowds!',
         ],
         'PRESS ENTER / ATTACK TO TRY AGAIN',

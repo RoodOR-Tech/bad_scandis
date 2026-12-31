@@ -35,7 +35,6 @@ interface CoastalPuddle {
 export class LongIslandRenderer {
   private leaves: WindLeaf[] = [];
   private puddles: CoastalPuddle[] = [];
-  private brickTile: HTMLCanvasElement | null = null;
   private asphaltTile: HTMLCanvasElement | null = null;
 
   constructor() {
@@ -70,37 +69,7 @@ export class LongIslandRenderer {
   private bakeTextures(): void {
     if (typeof document === 'undefined') return;
 
-    // 1. Warm Long Island sun-washed terracotta/red brick tile (128x128)
-    const brick = document.createElement('canvas');
-    brick.width = 128;
-    brick.height = 128;
-    const bctx = brick.getContext('2d');
-    if (bctx) {
-      bctx.fillStyle = '#38231f';
-      bctx.fillRect(0, 0, 128, 128);
-      const shades = ['#6b3329', '#7d3d30', '#5a2a23', '#8c4736', '#663026'];
-      let seed = 7777;
-      const rand = () => {
-        seed = (seed * 16807) % 2147483647;
-        return (seed - 1) / 2147483646;
-      };
-      for (let row = 0; row < 16; row++) {
-        const y = row * 8;
-        const offset = (row % 2) * 8;
-        for (let col = -1; col < 9; col++) {
-          const x = col * 16 + offset;
-          bctx.fillStyle = shades[Math.floor(rand() * shades.length)];
-          bctx.fillRect(x + 1, y + 1, 14, 6);
-          if (rand() > 0.58) {
-            bctx.fillStyle = 'rgba(255, 215, 160, 0.14)';
-            bctx.fillRect(x + 2, y + 1, 11, 1);
-          }
-        }
-      }
-      this.brickTile = brick;
-    }
-
-    // 2. Warm dusk suburban asphalt with aggregate & heat cracks (256x160)
+    // Warm dusk suburban asphalt with aggregate & heat cracks (256x160)
     const asph = document.createElement('canvas');
     asph.width = 256;
     asph.height = 160;
@@ -225,7 +194,49 @@ export class LongIslandRenderer {
     ctx.fillStyle = haze;
     ctx.fillRect(0, 128, SCREEN_W, 70);
 
-    // === LAYER 2: LONG ISLAND STOREFRONTS, BOARDWALK & TONY'S PIZZERIA (1.00x) ===
+    // === MID-GROUND (0.55x): ELEVATED LIRR COMMUTER TRAIN VIADUCT STREAKING ACROSS SUNSET! ===
+    const lirrShift = Math.floor(cameraX * 0.55);
+    // Steel trestle viaduct deck & columns
+    ctx.fillStyle = '#251a30';
+    ctx.fillRect(0, 96, SCREEN_W, 8);
+    ctx.fillStyle = '#3a2947';
+    ctx.fillRect(0, 95, SCREEN_W, 2);
+    for (let col = -(lirrShift % 96); col < SCREEN_W + 40; col += 96) {
+      ctx.fillStyle = '#1f1529';
+      ctx.fillRect(col, 104, 10, 88);
+    }
+    // Animated silver-and-blue LIRR commuter train cars!
+    const trainSpan = SCREEN_W + 460;
+    const trainX = SCREEN_W + 80 - ((tick * 2.8 + lirrShift * 0.25) % trainSpan);
+    for (let car = 0; car < 4; car++) {
+      const cx = Math.round(trainX + car * 78);
+      if (cx > SCREEN_W + 20 || cx + 74 < -20) continue;
+      ctx.fillStyle = '#151826';
+      ctx.fillRect(cx, 77, 74, 19);
+      ctx.fillStyle = '#b9c6d6'; // brushed steel LIRR car body
+      ctx.fillRect(cx + 1, 78, 72, 16);
+      ctx.fillStyle = '#1d5e9e'; // iconic LIRR royal blue stripe
+      ctx.fillRect(cx + 1, 88, 72, 3);
+      ctx.fillStyle = '#ffbe0b'; // gold accent line
+      ctx.fillRect(cx + 1, 91, 72, 1);
+      // Warm illuminated commuter windows
+      ctx.fillStyle = '#ffe899';
+      for (let w = 6; w < 66; w += 12) {
+        ctx.fillRect(cx + w, 81, 8, 5);
+      }
+      if (car === 0) {
+        // Bright train headlight cone
+        ctx.fillStyle = 'rgba(255, 240, 180, 0.35)';
+        ctx.beginPath();
+        ctx.moveTo(cx, 86);
+        ctx.lineTo(cx - 38, 76);
+        ctx.lineTo(cx - 38, 96);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+
+    // === LAYER 2: VARIED LONG ISLAND LANDMARKS — CHROME DINER, ATLANTIC BEACH, SURF SHACK & PIZZERIA (1.00x) ===
     this.drawLongIslandZones(ctx, cameraX, tick, lights);
 
     // === LAYER 3: SUN-BAKED ASPHALT & COASTAL PUDDLE REFLECTIONS ===
@@ -248,120 +259,288 @@ export class LongIslandRenderer {
       const idx = Math.floor(wx / modW);
 
       if (wx < 2420) {
-        // ZONES 1 & 2: MERRICK STRIP MALL & BAGEL ROW (Terracotta Brick, Italian Striped Awnings, Neon!)
-        if (this.brickTile) {
-          ctx.save();
+        const variant = idx % 4;
+        if (variant === 0) {
+          // VARIANT A (OPENING SCREEN!): 1950s ART-DECO STAINLESS-STEEL CHROME DINER!
+          // Brushed stainless ribbed diner hull
+          ctx.fillStyle = '#252c3b';
+          ctx.fillRect(sx + 4, 96, modW - 8, 100);
+          const chromeGrad = ctx.createLinearGradient(0, 98, 0, 194);
+          chromeGrad.addColorStop(0, '#e3edf7');
+          chromeGrad.addColorStop(0.28, '#9eb1c7');
+          chromeGrad.addColorStop(0.55, '#c8d6e8');
+          chromeGrad.addColorStop(1, '#58677d');
+          ctx.fillStyle = chromeGrad;
+          ctx.fillRect(sx + 6, 98, modW - 12, 96);
+          // Classic fluted chrome horizontal trim lines
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.38)';
+          ctx.fillRect(sx + 6, 106, modW - 12, 2);
+          ctx.fillRect(sx + 6, 112, modW - 12, 2);
+          ctx.fillStyle = '#c92a2a'; // retro crimson diner enamel stripe!
+          ctx.fillRect(sx + 6, 118, modW - 12, 6);
+
+          // Retro art-deco rooftop neon fin sign ("MERRICK DINER 24HR")
+          ctx.fillStyle = '#181426';
+          ctx.fillRect(sx + 24, 68, 172, 28);
+          ctx.strokeStyle = '#ff595e';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(sx + 26, 70, 168, 24);
+          ctx.fillStyle = '#ffbe0b';
+          ctx.font = 'bold 12px monospace';
+          ctx.textAlign = 'center';
+          ctx.fillText(idx === 0 ? 'MERRICK DINER 24HR' : 'SUNSET DINER 24HR', sx + 110, 86);
+
+          // Panoramic chrome-framed diner windows with warm neon interior & red booth silhouettes!
+          ctx.fillStyle = '#1a1524';
+          ctx.fillRect(sx + 16, 130, 132, 54);
+          const winGrad = ctx.createLinearGradient(0, 132, 0, 182);
+          winGrad.addColorStop(0, '#fff2b2');
+          winGrad.addColorStop(0.65, '#f29e4c');
+          winGrad.addColorStop(1, '#5e2c2e');
+          ctx.fillStyle = winGrad;
+          ctx.fillRect(sx + 19, 133, 126, 48);
+          // Diner chrome window mullions & booth silhouettes
+          ctx.fillStyle = '#9aaec4';
+          ctx.fillRect(sx + 60, 133, 3, 48);
+          ctx.fillRect(sx + 102, 133, 3, 48);
+          ctx.fillStyle = 'rgba(130, 26, 38, 0.78)';
+          ctx.fillRect(sx + 24, 162, 32, 19);
+          ctx.fillRect(sx + 68, 162, 30, 19);
+          ctx.fillRect(sx + 110, 162, 30, 19);
+
+          // Rounded glass-block diner vestibule door
+          ctx.fillStyle = '#1b2638';
+          ctx.fillRect(sx + 158, 130, 44, 64);
+          ctx.fillStyle = '#5ce1e6';
+          ctx.fillRect(sx + 162, 135, 36, 30);
+          ctx.fillStyle = 'rgba(255,255,255,0.45)';
+          for (let gy = 141; gy < 163; gy += 6) ctx.fillRect(sx + 162, gy, 36, 1);
+
+          lights.push({
+            x: wx + 110,
+            y: 84,
+            radius: 138,
+            color: '#ffbe0b',
+            intensity: 0.34,
+            reflectInPuddles: true,
+          });
+        } else if (variant === 1) {
+          // VARIANT B: OPEN ATLANTIC OCEAN BEACH, SUNSET SURF & SAND DUNES (NO BUILDING WALL!)
+          const surfGrad = ctx.createLinearGradient(0, 118, 0, 194);
+          surfGrad.addColorStop(0, '#4a2c59');
+          surfGrad.addColorStop(0.38, '#b85058');
+          surfGrad.addColorStop(0.7, '#f29e4c');
+          surfGrad.addColorStop(1, '#c99768'); // warm sunset sand
+          ctx.fillStyle = surfGrad;
+          ctx.fillRect(sx, 118, modW, 76);
+
+          // Shimmering ocean surf foam bands
+          for (let w = 0; w < 5; w++) {
+            const wxOff = sx + ((w * 42 + Math.floor(tick * 0.6)) % (modW - 34));
+            ctx.fillStyle = w % 2 === 0 ? 'rgba(255, 240, 200, 0.55)' : 'rgba(255, 175, 120, 0.38)';
+            ctx.fillRect(wxOff, 128 + w * 7, 32, 2);
+          }
+
+          // Rolling golden-lit coastal sand dunes
+          ctx.fillStyle = '#a87b51';
           ctx.beginPath();
-          ctx.rect(sx, 62, modW - 6, 134);
-          ctx.clip();
-          ctx.drawImage(this.brickTile, sx, 62);
-          ctx.drawImage(this.brickTile, sx + 128, 62);
+          ctx.moveTo(sx, 194);
+          ctx.quadraticCurveTo(sx + 65, 152, sx + 135, 174);
+          ctx.quadraticCurveTo(sx + 185, 156, sx + modW, 180);
+          ctx.lineTo(sx + modW, 194);
+          ctx.closePath();
+          ctx.fill();
+
+          // Striped coastal beach umbrella & driftwood dune fence!
+          ctx.fillStyle = '#3d281a';
+          ctx.fillRect(sx + 148, 140, 3, 38);
+          ctx.fillStyle = '#ff595e';
+          ctx.beginPath();
+          ctx.arc(sx + 149, 142, 22, Math.PI, 0);
+          ctx.fill();
+          ctx.fillStyle = '#fff5e6';
+          ctx.beginPath();
+          ctx.moveTo(sx + 149, 120);
+          ctx.lineTo(sx + 141, 142);
+          ctx.lineTo(sx + 157, 142);
+          ctx.closePath();
+          ctx.fill();
+
+          // Weathered timber driftwood dune fence + swaying sea grass
+          ctx.fillStyle = '#5c4130';
+          ctx.fillRect(sx, 178, modW, 3);
+          ctx.fillRect(sx, 186, modW, 3);
+          for (let p = 8; p < modW; p += 18) {
+            ctx.fillRect(sx + p, 172, 4, 22);
+          }
+          ctx.fillStyle = '#597a3a';
+          for (let g = 14; g < modW; g += 24) {
+            const sway = Math.round(Math.sin(tick * 0.08 + g) * 2);
+            ctx.fillRect(sx + g + sway, 166, 2, 14);
+            ctx.fillRect(sx + g + 4 + sway, 169, 2, 11);
+          }
+        } else if (variant === 2) {
+          // VARIANT C: SALT-BLEACHED CEDAR SHINGLE COASTAL SURF & BAGEL SHACK!
+          ctx.fillStyle = '#4a3d38';
+          ctx.fillRect(sx + 8, 92, modW - 16, 102);
+          // Weathered pale coastal clapboard planks
+          for (let py = 94; py < 192; py += 7) {
+            ctx.fillStyle = (py / 7) % 2 === 0 ? '#6e5e54' : '#5e4f46';
+            ctx.fillRect(sx + 10, py, modW - 20, 6);
+          }
+          // Sloped pitched shingle coastal roof
+          ctx.fillStyle = '#2d2733';
+          ctx.beginPath();
+          ctx.moveTo(sx + 2, 96);
+          ctx.lineTo(sx + 28, 66);
+          ctx.lineTo(sx + modW - 28, 66);
+          ctx.lineTo(sx + modW - 2, 96);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = '#473e52';
+          ctx.fillRect(sx + 26, 66, modW - 52, 4);
+
+          // Coastal blue & gold striped sun awning
+          for (let st = 0; st < modW - 36; st += 12) {
+            ctx.fillStyle = (st / 12) % 2 === 0 ? '#1d6fa3' : '#ffbe0b';
+            ctx.fillRect(sx + 18 + st, 124, 12, 13);
+          }
+
+          // Bright painted wooden surfboards leaning beside the bagel counter!
+          ctx.save();
+          ctx.fillStyle = '#4cc9f0';
+          ctx.beginPath();
+          ctx.ellipse(sx + 178, 166, 7, 26, 0.14, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#ffe066';
+          ctx.fillRect(sx + 176, 144, 3, 44);
+          ctx.fillStyle = '#ff595e';
+          ctx.beginPath();
+          ctx.ellipse(sx + 194, 168, 7, 24, -0.1, 0, Math.PI * 2);
+          ctx.fill();
           ctx.restore();
+
+          // Warm bagel shop window
+          ctx.fillStyle = '#1b1420';
+          ctx.fillRect(sx + 22, 142, 132, 48);
+          ctx.fillStyle = '#ffd166';
+          ctx.fillRect(sx + 25, 145, 126, 42);
+          ctx.fillStyle = 'rgba(42, 24, 24, 0.65)';
+          ctx.fillRect(sx + 25, 170, 126, 17);
+
+          // Neon sign
+          ctx.fillStyle = '#14192b';
+          ctx.fillRect(sx + 32, 96, 156, 22);
+          ctx.strokeStyle = '#4cc9f0';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(sx + 34, 98, 152, 18);
+          ctx.fillStyle = '#4cc9f0';
+          ctx.font = 'bold 12px monospace';
+          ctx.textAlign = 'center';
+          ctx.fillText(idx < 5 ? 'LI BAGELS & SURF' : 'JONES BEACH SURF', sx + 110, 111);
+
+          lights.push({
+            x: wx + 110,
+            y: 108,
+            radius: 124,
+            color: '#4cc9f0',
+            intensity: 0.3,
+            reflectInPuddles: true,
+          });
         } else {
-          ctx.fillStyle = '#5e2c24';
-          ctx.fillRect(sx, 62, modW - 6, 134);
+          // VARIANT D: CREAM STUCCO LONG ISLAND ITALIAN DELI & HEROES CORNER!
+          ctx.fillStyle = '#c4a88e';
+          ctx.fillRect(sx + 4, 72, modW - 8, 122);
+          ctx.fillStyle = '#ad9178';
+          ctx.fillRect(sx + 4, 158, modW - 8, 36);
+          // Terracotta clay-tile roof overhang
+          ctx.fillStyle = '#9c3e2a';
+          ctx.fillRect(sx, 64, modW, 12);
+          ctx.fillStyle = '#c45439';
+          for (let t = 2; t < modW - 4; t += 14) ctx.fillRect(sx + t, 66, 10, 8);
+
+          // Iconic Italian Green / White / Red striped canopy
+          for (let st = 0; st < modW - 22; st += 12) {
+            const band = (st / 12) % 3;
+            ctx.fillStyle = band === 0 ? '#1e7a46' : band === 1 ? '#f4efe6' : '#c92a2a';
+            ctx.fillRect(sx + 10 + st, 122, 12, 15);
+          }
+
+          // Warm deli showcase window & arched door
+          ctx.fillStyle = '#211820';
+          ctx.fillRect(sx + 16, 142, 114, 48);
+          ctx.fillStyle = '#ffdf85';
+          ctx.fillRect(sx + 19, 145, 108, 42);
+          ctx.fillStyle = 'rgba(40, 20, 28, 0.65)';
+          ctx.fillRect(sx + 19, 171, 108, 16);
+          ctx.fillStyle = '#1b1824';
+          ctx.fillRect(sx + 144, 142, 52, 52);
+          ctx.fillStyle = '#ff7b47';
+          ctx.fillRect(sx + 150, 150, 40, 24);
+
+          ctx.fillStyle = '#181020';
+          ctx.fillRect(sx + 28, 86, 164, 26);
+          ctx.strokeStyle = '#ff595e';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(sx + 30, 88, 160, 22);
+          ctx.fillStyle = '#ff595e';
+          ctx.font = 'bold 12.5px monospace';
+          ctx.textAlign = 'center';
+          ctx.fillText('HEROES & SUBS', sx + 110, 103);
+
+          lights.push({
+            x: wx + 110,
+            y: 100,
+            radius: 122,
+            color: '#ff595e',
+            intensity: 0.3,
+            reflectInPuddles: true,
+          });
         }
-
-        // Cream stucco cornice & parapet
-        ctx.fillStyle = '#d9c2a3';
-        ctx.fillRect(sx, 54, modW - 6, 10);
-        ctx.fillStyle = '#8f7254';
-        ctx.fillRect(sx, 62, modW - 6, 3);
-
-        // Iconic Italian-American Green / White / Red Striped Awning (or Coastal Blue/Gold!)
-        const isItalian = idx % 2 === 0;
-        for (let st = 0; st < modW - 22; st += 12) {
-          const band = (st / 12) % 3;
-          ctx.fillStyle = isItalian
-            ? band === 0
-              ? '#1e7a46'
-              : band === 1
-                ? '#f4efe6'
-                : '#c92a2a'
-            : band % 2 === 0
-              ? '#1d5e8a'
-              : '#f4a242';
-          ctx.fillRect(sx + 8 + st, 122, 12, 15);
-        }
-        ctx.fillStyle = 'rgba(0,0,0,0.34)';
-        ctx.fillRect(sx + 8, 137, modW - 22, 4);
-
-        // Warm glowing pizzeria / bagel shop display window
-        ctx.fillStyle = '#1b1420';
-        ctx.fillRect(sx + 14, 144, 104, 48);
-        const wGrad = ctx.createLinearGradient(0, 146, 0, 190);
-        wGrad.addColorStop(0, '#ffe899');
-        wGrad.addColorStop(0.6, '#e07a34');
-        wGrad.addColorStop(1, '#4a2124');
-        ctx.fillStyle = wGrad;
-        ctx.fillRect(sx + 17, 147, 98, 42);
-        // Interior counter & pizza display boxes
-        ctx.fillStyle = 'rgba(34, 18, 28, 0.72)';
-        ctx.fillRect(sx + 17, 173, 98, 16);
-        ctx.fillRect(sx + 28, 164, 16, 9);
-        ctx.fillRect(sx + 52, 160, 12, 13);
-        ctx.fillRect(sx + 82, 162, 18, 11);
-
-        // Recessed glass entrance door
-        ctx.fillStyle = '#16131f';
-        ctx.fillRect(sx + 132, 144, 46, 52);
-        ctx.fillStyle = '#384e6e';
-        ctx.fillRect(sx + 137, 149, 36, 26);
-        ctx.fillStyle = '#ffe066';
-        ctx.fillRect(sx + 143, 157, 24, 7);
-
-        // Mounted Long Island Neon Sign!
-        const signs = [
-          'LI BAGELS',
-          'TWO-SLICES',
-          'MERRICK DELI',
-          'SUBURBAN PUB',
-          'HEROES & SUBS',
-          'DINER 24HR',
-        ];
-        const cols = ['#ffbe0b', '#ff595e', '#4cc9f0', '#80ed99', '#ff9f1c', '#f72585'];
-        const label = signs[idx % signs.length];
-        const col = cols[idx % cols.length];
-        const flicker = Math.sin(tick * 0.14 + idx * 1.9) > -0.92 ? 1 : 0.35;
-
-        ctx.save();
-        ctx.fillStyle = '#151020';
-        ctx.fillRect(sx + 24, 86, 164, 28);
-        ctx.strokeStyle = '#3a2d4a';
-        ctx.lineWidth = 2;
-        ctx.strokeRect(sx + 24, 86, 164, 28);
-        ctx.globalAlpha = flicker;
-        ctx.strokeStyle = col;
-        ctx.lineWidth = 2;
-        ctx.strokeRect(sx + 27, 89, 158, 22);
-        ctx.fillStyle = col;
-        ctx.font = 'bold 13px monospace';
-        ctx.textAlign = 'center';
-        ctx.fillText(label, sx + 106, 105);
-        ctx.restore();
-
-        lights.push({
-          x: wx + 106,
-          y: 102,
-          radius: 126,
-          color: col,
-          intensity: 0.3 * flicker,
-          reflectInPuddles: true,
-        });
       } else if (wx < 3520) {
-        // ZONE 3: JONES BEACH BOARDWALK — Atlantic Surf, Timber Railings & Sunset Lamps!
-        const oceanGrad = ctx.createLinearGradient(0, 120, 0, 196);
+        // ZONE 3: JONES BEACH BOARDWALK — Atlantic Surf, Timber Railings & MONTAUK POINT LIGHTHOUSE!
+        const oceanGrad = ctx.createLinearGradient(0, 116, 0, 196);
         oceanGrad.addColorStop(0, '#3a2c59');
-        oceanGrad.addColorStop(0.5, '#6b3e5e');
-        oceanGrad.addColorStop(1, '#d97a48');
+        oceanGrad.addColorStop(0.5, '#7a3f5e');
+        oceanGrad.addColorStop(1, '#e07a48');
         ctx.fillStyle = oceanGrad;
-        ctx.fillRect(sx, 120, modW, 76);
+        ctx.fillRect(sx, 116, modW, 80);
 
-        // Shimmering sunset ocean wave crests
         for (let w = 0; w < 7; w++) {
           const rx = sx + ((w * 36 + Math.floor(tick * 0.65)) % (modW - 26));
-          ctx.fillStyle = w % 2 === 0 ? 'rgba(255, 222, 130, 0.4)' : 'rgba(255, 130, 90, 0.3)';
-          ctx.fillRect(rx, 130 + w * 9, 26, 2);
+          ctx.fillStyle = w % 2 === 0 ? 'rgba(255, 222, 130, 0.45)' : 'rgba(255, 130, 90, 0.32)';
+          ctx.fillRect(rx, 126 + w * 9, 26, 2);
+        }
+
+        // Iconic Montauk Point Striped Lighthouse with sweeping golden beam!
+        if (idx === 13) {
+          const lx = sx + 110;
+          ctx.fillStyle = '#f4efe6';
+          ctx.beginPath();
+          ctx.moveTo(lx - 14, 166);
+          ctx.lineTo(lx - 8, 66);
+          ctx.lineTo(lx + 8, 66);
+          ctx.lineTo(lx + 14, 166);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = '#7a2e2e'; // iconic Montauk brown/red center band
+          ctx.fillRect(lx - 11, 108, 22, 18);
+          ctx.fillStyle = '#1d2230';
+          ctx.fillRect(lx - 10, 56, 20, 10);
+          ctx.fillStyle = '#fff3b0';
+          ctx.fillRect(lx - 5, 58, 10, 6);
+          // Rotating volumetric golden lighthouse beam!
+          const beamLen = 140 * Math.cos(tick * 0.045);
+          ctx.save();
+          ctx.fillStyle = 'rgba(255, 232, 130, 0.24)';
+          ctx.beginPath();
+          ctx.moveTo(lx, 61);
+          ctx.lineTo(lx + beamLen, 36);
+          ctx.lineTo(lx + beamLen, 86);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+          lights.push({ x: wx + 110, y: 62, radius: 135, color: '#ffe066', intensity: 0.42 });
         }
 
         // Weathered timber boardwalk railing
@@ -375,14 +554,14 @@ export class LongIslandRenderer {
 
         // Vintage amber boardwalk globe lamp
         ctx.fillStyle = '#2c3547';
-        ctx.fillRect(sx + 104, 86, 6, 108);
+        ctx.fillRect(sx + 184, 86, 6, 108);
         ctx.fillStyle = '#ffe599';
         ctx.beginPath();
-        ctx.arc(sx + 107, 84, 9, 0, Math.PI * 2);
+        ctx.arc(sx + 187, 84, 9, 0, Math.PI * 2);
         ctx.fill();
 
         lights.push({
-          x: wx + 107,
+          x: wx + 187,
           y: 86,
           radius: 145,
           color: '#ffbe55',
@@ -390,19 +569,26 @@ export class LongIslandRenderer {
           reflectInPuddles: true,
         });
       } else {
-        // ZONE 4: TONY'S TWO-SLICES PIZZERIA COURTYARD — BOSS ARENA!
-        if (this.brickTile) {
-          ctx.save();
-          ctx.beginPath();
-          ctx.rect(sx, 54, modW, 142);
-          ctx.clip();
-          ctx.drawImage(this.brickTile, sx, 54);
-          ctx.drawImage(this.brickTile, sx + 128, 54);
-          ctx.restore();
+        // ZONE 4: BIG TONY'S TWO-SLICES STUCCO COURTYARD — BOSS ARENA!
+        ctx.fillStyle = '#b8967a'; // warm Mediterranean cream stucco (NOT dark brick!)
+        ctx.fillRect(sx, 54, modW, 142);
+        ctx.fillStyle = '#9e7c62';
+        ctx.fillRect(sx, 152, modW, 44);
+        // Festive Italian string bulbs overhead
+        ctx.strokeStyle = '#2b2024';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(sx, 68);
+        ctx.quadraticCurveTo(sx + modW / 2, 86, sx + modW, 68);
+        ctx.stroke();
+        const bulbCols = ['#1e7a46', '#fff5e6', '#ff595e'];
+        for (let b = 0; b < 6; b++) {
+          ctx.fillStyle = bulbCols[b % 3];
+          ctx.fillRect(sx + 18 + b * 36, 75 + Math.round(Math.sin((b / 5) * Math.PI) * 9), 4, 4);
         }
 
         // Blazing wood-fired brick pizza oven arch!
-        ctx.fillStyle = '#21131a';
+        ctx.fillStyle = '#331c18';
         ctx.beginPath();
         ctx.arc(sx + 110, 178, 36, Math.PI, 0);
         ctx.lineTo(sx + 146, 196);

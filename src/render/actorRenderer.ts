@@ -440,22 +440,45 @@ export class ActorRenderer {
       lights.push({ x: wx, y: sy - 24, radius: 140, color: '#6cf0ff', intensity: 0.54 * (1 - prog) });
     }
 
-    // === ALTERED BEAST TIER 2+ RUNIC AWAKENING AURA & POWER-UP LIGHTNING PILLAR! ===
+    // === ALTERED BEAST TIER 2+ RUNIC AWAKENING & TIER 3+ STORM-FORGED AURA! ===
     if (hero.evolutionTier >= 2) {
+      const isTier3 = hero.evolutionTier >= 3;
       const auraCol = isOdin ? '#ffe066' : '#5ce1e6';
+      const sparkCount = isTier3 ? 10 : 6;
       ctx.save();
-      // Rising crackling Altered Beast Norse energy sparks around evolved silhouette (no foot ring!)
-      for (let sp = 0; sp < 6; sp++) {
-        const ang = tick * 0.14 + sp * 1.05;
-        const rise = (tick * 1.9 + sp * 15) % 88;
-        const px = Math.round(sx + Math.cos(ang) * (18 + (sp % 2) * 5));
+      // Rising crackling Altered Beast Norse energy sparks around evolved silhouette (strictly no foot ring!)
+      for (let sp = 0; sp < sparkCount; sp++) {
+        const ang = tick * (isTier3 ? 0.18 : 0.14) + sp * ((Math.PI * 2) / sparkCount);
+        const rise = (tick * (isTier3 ? 2.4 : 1.9) + sp * 11) % 94;
+        const px = Math.round(sx + Math.cos(ang) * (19 + (sp % 3) * 5));
         const py = Math.round(sy - 10 - rise);
-        ctx.globalAlpha = (1 - rise / 88) * 0.8;
+        ctx.globalAlpha = (1 - rise / 94) * (isTier3 ? 0.92 : 0.8);
         ctx.fillStyle = sp % 3 === 0 ? '#ffffff' : auraCol;
-        ctx.fillRect(px - 1, py - 2, 2, 5);
+        ctx.fillRect(px - 1, py - 2, isTier3 && sp % 2 === 0 ? 3 : 2, isTier3 ? 6 : 5);
       }
       ctx.restore();
-      lights.push({ x: wx, y: sy - 46, radius: 66, color: auraCol, intensity: 0.28 });
+      lights.push({
+        x: wx,
+        y: sy - 46,
+        radius: isTier3 ? 88 : 66,
+        color: auraCol,
+        intensity: isTier3 ? 0.36 : 0.28,
+      });
+
+      // Tier 3+ Storm-Forged Einherjar kinetic afterimage ghost during dashes, specials, and finishers!
+      const isBurstAction =
+        hero.action === 'dash' ||
+        hero.action === 'attack4' ||
+        hero.action === 'charge_attack' ||
+        hero.action === 'fwd_special' ||
+        hero.action === 'def_special' ||
+        hero.action === 'overdrive';
+      if (isTier3 && isBurstAction) {
+        ctx.save();
+        ctx.globalAlpha = 0.28;
+        this.sprites.drawHeroAtlas(ctx, hero, sx - hero.facing * 12, sy, tick - 2, false);
+        ctx.restore();
+      }
     }
 
     if (hero.powerUpAnimFrames > 0) {
@@ -1135,6 +1158,54 @@ export class ActorRenderer {
         });
       }
 
+      // STAGE 3 BOSS: BARON VON FLATPACK Electric Allen-Key Aura & Telegraph Ring!
+      if (enemy.kind === 'baron_flatpack') {
+        const isP2 = enemy.phase === 2;
+        const glow = isP2 ? '#ffd100' : '#4cc9f0';
+        if (isP2 && enemy.state !== 'dead') {
+          ctx.strokeStyle = '#ffd100';
+          ctx.lineWidth = 2.5;
+          ctx.globalAlpha = 0.55 + Math.sin(tick * 0.45) * 0.25;
+          ctx.beginPath();
+          ctx.ellipse(0, -58, 58, 52, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        if (enemy.state === 'windup' || enemy.state === 'special') {
+          ctx.strokeStyle = glow;
+          ctx.lineWidth = 3;
+          ctx.globalAlpha = 0.88;
+          ctx.beginPath();
+          ctx.arc(0, -58, 54 + Math.sin(tick * 0.5) * 6, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        lights.push({
+          x: ix,
+          y: sy - 56,
+          radius: isP2 ? 180 : 138,
+          color: glow,
+          intensity: isP2 ? 0.58 : 0.38,
+        });
+      }
+
+      // Viking Cosplayer round red-and-white shield sheen
+      if (enemy.kind === 'viking_cosplayer' && enemy.shieldHp > 0 && enemy.state !== 'knockdown' && enemy.state !== 'dead') {
+        ctx.strokeStyle = 'rgba(255, 224, 102, 0.65)';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.arc(18, -48, 18, -0.9, 0.9);
+        ctx.stroke();
+      }
+
+      // Hygge Assassin twin ice-dagger frost smear
+      if (enemy.kind === 'hygge_assassin' && enemy.state === 'attack') {
+        ctx.strokeStyle = '#9ef7ff';
+        ctx.lineWidth = 3;
+        ctx.globalAlpha = 0.82;
+        ctx.beginPath();
+        ctx.arc(14, -46, 26, -1.0, 0.9);
+        ctx.stroke();
+      }
+
       // Boardwalk Dive-Bomb Seagull swoop speed streaks
       if (enemy.kind === 'dive_seagull' && enemy.state === 'charge') {
         ctx.strokeStyle = 'rgba(255, 240, 200, 0.72)';
@@ -1683,6 +1754,18 @@ export class ActorRenderer {
       ctx.fillRect(-10, -8, 20, 3);
       ctx.fillStyle = '#ffe066';
       ctx.fillRect(-10, -11, 20, 3);
+    } else if (item.kind === 'polser') {
+      // Classic Copenhagen Røde Pølser (Danish Red Hot Dog with mustard & remoulade)!
+      ctx.fillStyle = '#090c14';
+      ctx.fillRect(-16, -17, 32, 16);
+      ctx.fillStyle = '#f2c179'; // toasted Danish bun
+      ctx.fillRect(-13, -15, 26, 12);
+      ctx.fillStyle = '#d62828'; // iconic red pølse sausage extending out ends!
+      ctx.fillRect(-15, -12, 30, 6);
+      ctx.fillStyle = '#ffe066'; // zig-zag mustard drizzle
+      ctx.fillRect(-10, -11, 4, 2);
+      ctx.fillRect(-3, -9, 5, 2);
+      ctx.fillRect(5, -11, 5, 2);
     }
 
     ctx.restore();
@@ -1691,7 +1774,14 @@ export class ActorRenderer {
       x: item.x,
       y: sy - 10,
       radius: 38,
-      color: item.kind === 'pink_donut' ? '#ff7eb9' : item.kind === 'bec_roll' ? '#ffae42' : '#f5c242',
+      color:
+        item.kind === 'pink_donut'
+          ? '#ff7eb9'
+          : item.kind === 'bec_roll'
+            ? '#ffae42'
+            : item.kind === 'polser'
+              ? '#ff595e'
+              : '#f5c242',
       intensity: 0.28,
     });
   }
@@ -1858,6 +1948,25 @@ export class ActorRenderer {
       ctx.fillRect(3, -3, 3, 3);
       ctx.fillRect(-1, 1, 3, 3);
       lights.push({ x: ix, y: sy, radius: 52, color: '#ff7b47', intensity: 0.48, reflectInPuddles: true });
+    } else if (proj.kind === 'flatpack_bolt') {
+      // Baron Von Flatpack's spinning chrome-and-gold electric hex bolt!
+      ctx.rotate((proj.spinAngle ?? 0) + tick * 0.45);
+      ctx.fillStyle = '#ffd100';
+      ctx.beginPath();
+      for (let s = 0; s < 6; s++) {
+        const a = (s / 6) * Math.PI * 2;
+        const hx = Math.cos(a) * 13;
+        const hy = Math.sin(a) * 13;
+        if (s === 0) ctx.moveTo(hx, hy);
+        else ctx.lineTo(hx, hy);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#dce8f5';
+      ctx.fillRect(-5, -5, 10, 10);
+      ctx.fillStyle = '#144b99';
+      ctx.fillRect(-3, -3, 6, 6);
+      lights.push({ x: ix, y: sy, radius: 56, color: '#4cc9f0', intensity: 0.5, reflectInPuddles: true });
     } else if (proj.kind === 'drone_laser') {
       ctx.fillStyle = '#ff4d6d';
       ctx.fillRect(-11, -3, 22, 6);

@@ -264,4 +264,43 @@ describe("Bad Scandi's v0.2 Hand-to-Hand, Charge & Special Energy Combat", () =>
     expect(spawned).toContain('tracksuit_goon');
     expect(spawned).toContain('dive_seagull');
   });
+
+  it('Altered Beast Tier 3 evolution adds +40 Max HP and faster SP regen than Tier 2', () => {
+    const hero1 = createHero(0, 'ant', false, 160, 260, 1);
+    const hero2 = createHero(0, 'ant', false, 160, 260, 2);
+    const hero3 = createHero(0, 'ant', false, 160, 260, 1);
+    const { cb } = makeHarness();
+
+    applyEvolutionTier(hero3, 3);
+    expect(hero3.evolutionTier).toBe(3);
+    expect(hero3.maxHp).toBe(hero1.maxHp + 40);
+    expect(hero3.powerUpAnimFrames).toBeGreaterThan(0);
+
+    hero2.overdrive = 0;
+    hero3.overdrive = 0;
+    updateHero(hero2, idleInput(), [], [], 0, 24, 616, cb);
+    updateHero(hero3, idleInput(), [], [], 0, 24, 616, cb);
+    expect(hero3.overdrive).toBeGreaterThan(hero2.overdrive);
+  });
+
+  it('Stage 3 Denmark spawns shielded Viking Cosplayers and triggers Baron Von Flatpack Phase 2 Overdrive', () => {
+    const hero = createHero(0, 'odin', false, 180, 260, 3);
+    const viking = createEnemy('viking_cosplayer', 420, 260);
+    expect(viking.shieldHp).toBeGreaterThan(0);
+
+    const baron = createEnemy('baron_flatpack', 460, 260);
+    baron.hp = Math.floor(baron.maxHp * 0.45);
+    const spawned: string[] = [];
+    updateEnemy(baron, [hero], 0, 640, {
+      damageHero: () => {},
+      spawnProjectile: () => {},
+      spawnEnemy: (kind) => spawned.push(kind),
+      spawnParticles: () => {},
+      spawnText: () => {},
+      playSound: () => {},
+    });
+    expect(baron.phase).toBe(2);
+    expect(spawned).toContain('hygge_assassin');
+    expect(spawned).toContain('minimalist_thug');
+  });
 });

@@ -291,13 +291,32 @@ export class HudRenderer {
       const bx = Math.round((SCREEN_W - bw) / 2);
       const by = SCREEN_H - HUD_SAFE.BOTTOM - 22;
       const isFireBoss = boss.kind === 'big_tony';
+      const isBaronBoss = boss.kind === 'baron_flatpack';
+      const frameCol = isBaronBoss
+        ? boss.phase === 2
+          ? '#ffd100'
+          : '#4cc9f0'
+        : isFireBoss
+          ? '#ff7b47'
+          : boss.phase === 2
+            ? '#ff4d94'
+            : '#4de8ff';
+      const fillCol = isBaronBoss
+        ? boss.phase === 2
+          ? '#ffd100'
+          : '#1e90ff'
+        : isFireBoss
+          ? '#ff595e'
+          : boss.phase === 2
+            ? '#ff4d94'
+            : '#4de8ff';
       ctx.fillStyle = 'rgba(8, 12, 24, 0.9)';
       ctx.fillRect(bx - 10, by - 14, bw + 20, 32);
-      ctx.strokeStyle = isFireBoss ? '#ff7b47' : boss.phase === 2 ? '#ff4d94' : '#4de8ff';
+      ctx.strokeStyle = frameCol;
       ctx.lineWidth = 1.5;
       ctx.strokeRect(bx - 9.5, by - 13.5, bw + 19, 31);
 
-      ctx.fillStyle = isFireBoss ? '#ffe066' : boss.phase === 2 ? '#ff85b3' : '#9ff7ff';
+      ctx.fillStyle = isBaronBoss ? '#ffe066' : isFireBoss ? '#ffe066' : boss.phase === 2 ? '#ff85b3' : '#9ff7ff';
       ctx.font = 'bold 9.5px monospace';
       ctx.textAlign = 'left';
       ctx.fillText(
@@ -311,7 +330,7 @@ export class HudRenderer {
       ctx.fillRect(bx, by + 1, bw, 11);
       ctx.fillStyle = '#ffe599';
       ctx.fillRect(bx + 1, by + 2, Math.round((bw - 2) * Math.max(0, boss.displayHp / boss.maxHp)), 9);
-      ctx.fillStyle = isFireBoss ? '#ff595e' : boss.phase === 2 ? '#ff4d94' : '#4de8ff';
+      ctx.fillStyle = fillCol;
       ctx.fillRect(bx + 1, by + 2, Math.round((bw - 2) * Math.max(0, boss.hp / boss.maxHp)), 9);
       ctx.fillStyle = 'rgba(9,12,20,0.45)';
       for (let s = 1; s < 10; s++) ctx.fillRect(bx + Math.round((bw * s) / 10), by + 2, 1, 9);
@@ -388,58 +407,65 @@ export class HudRenderer {
 
     // Logo frame inside safe area
     ctx.fillStyle = 'rgba(245, 194, 66, 0.13)';
-    ctx.fillRect(68, 26, SCREEN_W - 136, 90);
+    ctx.fillRect(68, 22, SCREEN_W - 136, 86);
     ctx.strokeStyle = '#f5c242';
     ctx.lineWidth = 2;
-    ctx.strokeRect(68, 26, SCREEN_W - 136, 90);
+    ctx.strokeRect(68, 22, SCREEN_W - 136, 86);
 
     ctx.textAlign = 'center';
-    ctx.font = 'bold 46px monospace';
+    ctx.font = 'bold 44px monospace';
     ctx.fillStyle = '#d93848';
-    ctx.fillText("BAD SCANDI'S", SCREEN_W / 2 + 3, 79);
+    ctx.fillText("BAD SCANDI'S", SCREEN_W / 2 + 3, 73);
     ctx.fillStyle = '#ffe066';
-    ctx.fillText("BAD SCANDI'S", SCREEN_W / 2, 76);
+    ctx.fillText("BAD SCANDI'S", SCREEN_W / 2, 70);
 
     ctx.font = 'bold 11px monospace';
     ctx.fillStyle = '#5ce1e6';
-    ctx.fillText('PORTLAND -> LONG ISLAND -> DENMARK -> GERMANY -> BARCELONA', SCREEN_W / 2, 103);
+    ctx.fillText('PORTLAND -> LONG ISLAND -> DENMARK -> GERMANY -> BARCELONA', SCREEN_W / 2, 96);
 
     // GDD Opening Hook
-    ctx.font = 'bold 16.5px monospace';
+    ctx.font = 'bold 16px monospace';
     ctx.fillStyle = '#ffffff';
-    ctx.fillText('"ARE YOU BAD ENOUGH SCANDIS?"', SCREEN_W / 2, 146);
+    ctx.fillText('"ARE YOU BAD ENOUGH SCANDIS?"', SCREEN_W / 2, 134);
 
     ctx.font = '10.5px monospace';
     ctx.fillStyle = '#c5d4f0';
     ctx.fillText(
       'Evolve your Norse power each city — new locales, weather, enemies & bosses!',
       SCREEN_W / 2,
-      168
+      154
     );
 
     const options = [
-      '[ PRESS START ] — STAGE 1: PORTLAND (RAIN)',
-      'STAGE 2: LONG ISLAND — POWER UP! (TIER 2)',
+      'STAGE 1: PORTLAND (RAIN • BURNSIDE & PNW)',
+      'STAGE 2: LONG ISLAND (SUNSET • LV2 AWAKENED)',
+      'STAGE 3: DENMARK (AURORA • LV3 STORM-FORGED)',
       'QUICK LAUNCH — E-BIKE JOUST DEMO',
     ];
     options.forEach((label, idx) => {
-      const y = 212 + idx * 30;
+      const y = 194 + idx * 28;
       const active = idx === selectedIndex;
+      const strokeCol =
+        idx === 2 ? '#56e39f' : idx === 1 ? '#ff9f1c' : '#ffe066';
+      const fillBg =
+        idx === 2
+          ? 'rgba(86, 227, 159, 0.22)'
+          : idx === 1
+            ? 'rgba(255, 123, 71, 0.24)'
+            : 'rgba(245, 194, 66, 0.2)';
       if (active) {
-        ctx.fillStyle = idx === 1 ? 'rgba(255, 123, 71, 0.24)' : 'rgba(245, 194, 66, 0.2)';
-        ctx.fillRect(116, y - 17, SCREEN_W - 232, 23);
-        ctx.strokeStyle = idx === 1 ? '#ff9f1c' : '#ffe066';
+        ctx.fillStyle = fillBg;
+        ctx.fillRect(102, y - 16, SCREEN_W - 204, 22);
+        ctx.strokeStyle = strokeCol;
         ctx.lineWidth = 2;
-        ctx.strokeRect(116, y - 17, SCREEN_W - 232, 23);
+        ctx.strokeRect(102, y - 16, SCREEN_W - 204, 22);
       }
-      ctx.font = 'bold 12.5px monospace';
+      ctx.font = 'bold 12px monospace';
       ctx.fillStyle =
         active && Math.floor(tick / 16) % 2 === 0
           ? '#ffffff'
           : active
-            ? idx === 1
-              ? '#ffbe55'
-              : '#ffe066'
+            ? strokeCol
             : '#8ea2c7';
       ctx.fillText(active ? `> ${label} <` : label, SCREEN_W / 2, y);
     });
