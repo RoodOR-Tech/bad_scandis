@@ -1,15 +1,21 @@
-import { HeroEntity, HeroId } from '../engine/types';
+import { EnemyEntity, EnemyKind, HeroEntity, HeroId } from '../engine/types';
 
 /**
  * Hi-Bit Packed Sprite Atlas Registry (v0.4 PC Pixel Art Upgrade)
  *
- * Frame Index Map for 5x4 (640x512) 128x128 Foot-Anchored Hero Atlases (pivot = 64, 122):
+ * Hero 5x4 (640x512, 128x128 cells, pivot 64, 122) Frame Index Map:
  *  0: idle_0           1: idle_1
  *  2: walk_0           3: walk_1           4: walk_2           5: walk_3
  *  6: attack1 (jab)    7: attack2 (cross)  8: attack3 (kick)   9: attack4 (finisher)
  * 10: air_attack      11: dash            12: charge_hold     13: charge_attack
  * 14: fwd_special     15: def_special     16: hurt            17: knockdown (prone)
  * 18: overdrive / weapon flair
+ *
+ * Enemy 4x2 Atlases (128x128 standard, 160x160 Sub-Zero Cyclist Boss):
+ *  - hipster_ninja_atlas.png      (0:idle, 1-2:walk, 3:windup, 4:slash, 5:hurt, 6:kd, 7:getup)
+ *  - aggressive_barista_atlas.png (0:shield_idle, 1-2:shield_walk, 3:unshielded, 4:throw, 5:hurt, 6:kd, 7:bash)
+ *  - unicycle_bruiser_atlas.png   (0-1:ride, 2:ram, 3:foot_idle, 4:foot_walk, 5:punch, 6:hurt, 7:kd)
+ *  - subzero_cyclist_atlas.png    (0:cruise, 1:wheelie, 2:charge, 3:windup, 4:throw, 5:overdrive, 6:hurt, 7:crashed)
  */
 
 export interface SpriteSheetDef {
@@ -32,15 +38,27 @@ export interface HeroPoseFrame {
   flipX: 1 | -1;
 }
 
+interface EnemyAtlasMeta {
+  image: HTMLImageElement;
+  cellW: number;
+  cellH: number;
+  cols: number;
+  pivotX: number;
+  pivotY: number;
+}
+
 export class SpriteSheetRegistry {
   private sheets = new Map<string, SpriteSheetDef>();
   private heroAtlases = new Map<HeroId, HTMLImageElement>();
   private heroReady = new Set<HeroId>();
+  private enemyAtlases = new Map<EnemyKind, EnemyAtlasMeta>();
+  private enemyReady = new Set<EnemyKind>();
   private flashCanvas: HTMLCanvasElement | null = null;
   private flashCtx: CanvasRenderingContext2D | null = null;
 
   constructor() {
     this.preloadHeroAtlases();
+    this.preloadEnemyAtlases();
   }
 
   private preloadHeroAtlases(): void {
@@ -61,9 +79,36 @@ export class SpriteSheetRegistry {
     }
   }
 
+  private preloadEnemyAtlases(): void {
+    if (typeof Image === 'undefined') return;
+    const entries: Array<[EnemyKind, string, number, number, number, number]> = [
+      ['hipster_ninja', './sprites/hipster_ninja_atlas.png', 128, 128, 64, 122],
+      ['aggressive_barista', './sprites/aggressive_barista_atlas.png', 128, 128, 64, 122],
+      ['unicycle_bruiser', './sprites/unicycle_bruiser_atlas.png', 128, 128, 64, 122],
+      ['subzero_cyclist', './sprites/subzero_cyclist_atlas.png', 160, 160, 80, 152],
+    ];
+    for (const [kind, url, cellW, cellH, pivotX, pivotY] of entries) {
+      const img = new Image();
+      img.onload = () => {
+        if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+          this.enemyReady.add(kind);
+        }
+      };
+      img.src = url;
+      this.enemyAtlases.set(kind, { image: img, cellW, cellH, cols: 4, pivotX, pivotY });
+    }
+  }
+
   public isHeroAtlasReady(heroId: HeroId): boolean {
     const img = this.heroAtlases.get(heroId);
     return Boolean(img && (this.heroReady.has(heroId) || (img.complete && img.naturalWidth > 0)));
+  }
+
+  public isEnemyAtlasReady(kind: EnemyKind): boolean {
+    const meta = this.enemyAtlases.get(kind);
+    return Boolean(
+      meta && (this.enemyReady.has(kind) || (meta.image.complete && meta.image.naturalWidth > 0))
+    );
   }
 
   public async registerSheet(
@@ -372,6 +417,9 @@ export class SpriteSheetRegistry {
       this.flashCanvas.width = w;
       this.flashCanvas.height = h;
       this.flashCtx = this.flashCanvas.getContext('2d');
+    } else if (this.flashCanvas.width !== w || this.flashCanvas.height !== h) {
+      this.flashCanvas.width = w;
+      this.flashCanvas.height = h;
     }
     const fctx = this.flashCtx;
     if (!fctx || !this.flashCanvas) return null;
@@ -383,6 +431,308 @@ export class SpriteSheetRegistry {
     fctx.fillRect(0, 0, w, h);
     fctx.globalCompositeOperation = 'source-over';
     return this.flashCanvas;
+  }
+
+  /**
+   * Resolves the exact Hi-Bit atlas cell index + arcade secondary motion for every Stage 1 enemy & boss.
+   */
+  public resolveEnemyPose(enemy: EnemyEntity, tick: number): HeroPoseFrame {
+    let frameIndex = 0;
+    let offsetX = 0;
+    let offsetY = 0;
+    let scaleX = 1;
+    let scaleY = 1;
+    let rotation = 0;
+    const flipX: 1 | -1 = enemy.facing;
+    const walkStep = Math.floor(tick * 0.14) % 4;
+    const moving = enemy.state === 'approach';
+
+    if (enemy.kind === 'hipster_ninja') {
+      switch (enemy.state) {
+        case 'approach':
+          frameIndex = walkStep === 0 ? 1 : walkStep === 2 ? 2 : 0;
+          offsetY = walkStep === 1 || walkStep === 3 ? -2 : 0;
+          break;
+        case 'windup':
+          frameIndex = 3;
+          offsetX = -3;
+          break;
+        case 'attack':
+          frameIndex = 4;
+          offsetX = 8;
+          scaleX = 1.05;
+          break;
+        case 'hurt':
+        case 'frozen':
+        case 'grabbed':
+          frameIndex = 5;
+          offsetX = enemy.state === 'hurt' ? -3 : 0;
+          break;
+        case 'knockdown':
+        case 'dead':
+          frameIndex = 6;
+          offsetY = 2;
+          break;
+        case 'getup':
+          frameIndex = 7;
+          break;
+        default:
+          frameIndex = 0;
+          scaleY = 1 + Math.sin(tick * 0.15) * 0.018;
+          break;
+      }
+    } else if (enemy.kind === 'aggressive_barista') {
+      const shielded = enemy.shieldHp > 0;
+      switch (enemy.state) {
+        case 'approach':
+          if (shielded) {
+            frameIndex = walkStep % 2 === 0 ? 1 : 2;
+            offsetY = walkStep === 1 || walkStep === 3 ? -2 : 0;
+          } else {
+            frameIndex = 3;
+            offsetY = walkStep % 2 === 0 ? -2 : 0;
+            rotation = walkStep % 2 === 0 ? 0.04 : -0.04;
+          }
+          break;
+        case 'windup':
+          frameIndex = shielded ? 7 : 3;
+          offsetX = -3;
+          break;
+        case 'charge':
+          frameIndex = shielded ? 7 : 4;
+          offsetX = 8;
+          break;
+        case 'attack':
+          frameIndex = 4;
+          offsetX = 7;
+          break;
+        case 'hurt':
+        case 'frozen':
+        case 'grabbed':
+          frameIndex = 5;
+          break;
+        case 'knockdown':
+        case 'dead':
+          frameIndex = 6;
+          offsetY = 2;
+          break;
+        default:
+          frameIndex = shielded ? 0 : 3;
+          scaleY = 1 + Math.sin(tick * 0.14) * 0.018;
+          break;
+      }
+    } else if (enemy.kind === 'unicycle_bruiser') {
+      if (enemy.mounted && enemy.state !== 'knockdown' && enemy.state !== 'dead' && enemy.state !== 'hurt') {
+        switch (enemy.state) {
+          case 'windup':
+            frameIndex = 2;
+            offsetX = -4;
+            break;
+          case 'charge':
+          case 'attack':
+            frameIndex = 2;
+            offsetX = 8;
+            offsetY = Math.sin(tick * 0.6) * 2;
+            break;
+          default:
+            frameIndex = Math.floor(tick * 0.18) % 2 === 0 ? 0 : 1;
+            offsetY = moving ? Math.sin(tick * 0.35) * 2 : 0;
+            break;
+        }
+      } else {
+        switch (enemy.state) {
+          case 'approach':
+            frameIndex = walkStep % 2 === 0 ? 4 : 3;
+            offsetY = walkStep % 2 === 0 ? -2 : 0;
+            break;
+          case 'windup':
+            frameIndex = 3;
+            offsetX = -4;
+            scaleY = 0.96;
+            break;
+          case 'attack':
+          case 'charge':
+            frameIndex = 5;
+            offsetX = 10;
+            scaleX = 1.06;
+            break;
+          case 'hurt':
+          case 'frozen':
+          case 'grabbed':
+            frameIndex = 6;
+            break;
+          case 'knockdown':
+          case 'dead':
+            frameIndex = 7;
+            offsetY = 2;
+            break;
+          default:
+            frameIndex = 3;
+            scaleY = 1 + Math.sin(tick * 0.12) * 0.018;
+            break;
+        }
+      }
+    } else {
+      // STAGE 1 BOSS: THE SUB-ZERO CYCLIST!
+      switch (enemy.state) {
+        case 'approach':
+          frameIndex = Math.floor(tick * 0.16) % 2 === 0 ? 0 : 1;
+          offsetY = Math.sin(tick * 0.35) * 1.5;
+          break;
+        case 'charge':
+          frameIndex = 2;
+          offsetX = 8;
+          offsetY = Math.sin(tick * 0.7) * 1.5;
+          break;
+        case 'windup':
+          frameIndex = 3;
+          offsetX = -4;
+          break;
+        case 'attack':
+          frameIndex = 4;
+          offsetX = 6;
+          break;
+        case 'special':
+          frameIndex = 5;
+          offsetY = Math.sin(tick * 0.5) * 2;
+          scaleX = 1.04;
+          scaleY = 1.04;
+          break;
+        case 'hurt':
+        case 'frozen':
+          frameIndex = 6;
+          offsetX = -4;
+          break;
+        case 'knockdown':
+        case 'dead':
+          frameIndex = 7;
+          offsetY = 2;
+          break;
+        default:
+          frameIndex = 0;
+          offsetY = Math.sin(tick * 0.2) * 1.2;
+          break;
+      }
+    }
+
+    return { frameIndex, offsetX, offsetY, scaleX, scaleY, rotation, flipX };
+  }
+
+  /**
+   * Draws a foot-anchored Hi-Bit sprite frame for any Stage 1 enemy or Boss.
+   */
+  public drawEnemyAtlas(
+    ctx: CanvasRenderingContext2D,
+    enemy: EnemyEntity,
+    sx: number,
+    sy: number,
+    tick: number,
+    flash: boolean
+  ): boolean {
+    if (!this.isEnemyAtlasReady(enemy.kind)) return false;
+    const meta = this.enemyAtlases.get(enemy.kind);
+    if (!meta) return false;
+
+    const pose = this.resolveEnemyPose(enemy, tick);
+    const col = pose.frameIndex % meta.cols;
+    const row = Math.floor(pose.frameIndex / meta.cols);
+    const srcX = col * meta.cellW;
+    const srcY = row * meta.cellH;
+
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.translate(Math.round(sx), Math.round(sy));
+    ctx.scale(pose.flipX, 1);
+    if (pose.offsetX !== 0 || pose.offsetY !== 0) {
+      ctx.translate(Math.round(pose.offsetX), Math.round(pose.offsetY));
+    }
+    if (pose.rotation !== 0) {
+      ctx.translate(0, -46);
+      ctx.rotate(pose.rotation);
+      ctx.translate(0, 46);
+    }
+    if (pose.scaleX !== 1 || pose.scaleY !== 1) {
+      ctx.scale(pose.scaleX, pose.scaleY);
+    }
+
+    if (flash) {
+      const white = this.getFlashSilhouette(meta.image, srcX, srcY, meta.cellW, meta.cellH);
+      if (white) {
+        ctx.drawImage(white, 0, 0, meta.cellW, meta.cellH, -meta.pivotX, -meta.pivotY, meta.cellW, meta.cellH);
+        ctx.restore();
+        return true;
+      }
+    }
+
+    ctx.drawImage(
+      meta.image,
+      srcX,
+      srcY,
+      meta.cellW,
+      meta.cellH,
+      -meta.pivotX,
+      -meta.pivotY,
+      meta.cellW,
+      meta.cellH
+    );
+    ctx.restore();
+    return true;
+  }
+
+  /**
+   * Real vertically mirrored, ripple-distorted puddle reflection for enemies & Sub-Zero Cyclist boss!
+   */
+  public drawEnemyMirroredReflection(
+    ctx: CanvasRenderingContext2D,
+    enemy: EnemyEntity,
+    sx: number,
+    groundY: number,
+    z: number,
+    tick: number
+  ): boolean {
+    if (!this.isEnemyAtlasReady(enemy.kind)) return false;
+    const meta = this.enemyAtlases.get(enemy.kind);
+    if (!meta) return false;
+
+    const pose = this.resolveEnemyPose(enemy, tick);
+    const col = pose.frameIndex % meta.cols;
+    const row = Math.floor(pose.frameIndex / meta.cols);
+    const srcX = col * meta.cellW;
+    const srcY = row * meta.cellH;
+
+    const bands = 9;
+    const sliceH = 8;
+    const refScaleY = 0.54;
+    const baseY = Math.round(groundY + z * 0.32);
+
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    for (let b = 0; b < bands; b++) {
+      const syFromFeet = b * sliceH;
+      const sampleY = srcY + meta.pivotY - syFromFeet - sliceH;
+      if (sampleY < srcY) break;
+      const destY = baseY + Math.round(syFromFeet * refScaleY);
+      const rippleX = Math.sin(destY * 0.45 + tick * 0.25 + b * 0.8) * (1.8 + b * 0.26);
+      ctx.globalAlpha = Math.max(0.05, 0.3 * (1 - b / bands));
+
+      ctx.save();
+      ctx.translate(Math.round(sx + rippleX), destY);
+      ctx.scale(pose.flipX, -refScaleY);
+      ctx.drawImage(
+        meta.image,
+        srcX,
+        sampleY,
+        meta.cellW,
+        sliceH,
+        -meta.pivotX + Math.round(pose.offsetX),
+        -sliceH,
+        meta.cellW,
+        sliceH
+      );
+      ctx.restore();
+    }
+    ctx.restore();
+    return true;
   }
 
   /**

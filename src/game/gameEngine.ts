@@ -989,7 +989,9 @@ export class BadScandisGame {
           color: e.isBoss ? '#4de8ff' : '#2b314a',
           accent: e.isBoss ? '#ff4d94' : '#d9445f',
           width: e.isBoss ? 44 : 22,
-          height: e.isBoss ? 100 : 82,
+          height: e.isBoss ? 120 : 88,
+          drawMirrored: (rctx, sx, gy, gz) =>
+            this.sprites.drawEnemyMirroredReflection(rctx, e, sx, gy, gz, this.tick),
         });
       }
       this.portland.drawActorPuddleReflections(ctx, renderCamX, reflectActors, this.tick);

@@ -989,24 +989,118 @@ export class ActorRenderer {
     const sx = Math.round(ix - cameraX + vibX);
     const sy = Math.round(iy - iz);
 
-    this.drawContactShadow(ctx, Math.round(ix - cameraX), iy, enemy.isBoss ? 38 : 20, iz);
-
-    if (
-      this.sprites.drawIfRegistered(
-        ctx,
-        enemy.kind,
-        enemy.state,
-        tick,
-        sx,
-        sy,
-        enemy.facing
-      )
-    ) {
-      return;
-    }
+    this.drawContactShadow(ctx, Math.round(ix - cameraX), iy, enemy.isBoss ? 44 : 20, iz);
 
     const flash = enemy.flashFrames > 0;
     const frozen = enemy.freezeFrames > 0;
+
+    // === PRIMARY RENDERER: PAINTED HI-BIT ENEMY & BOSS SPRITE ATLASES ===
+    if (
+      this.sprites.drawEnemyAtlas(ctx, enemy, sx, sy, tick, flash) ||
+      this.sprites.drawIfRegistered(ctx, enemy.kind, enemy.state, tick, sx, sy, enemy.facing)
+    ) {
+      ctx.save();
+      ctx.translate(sx, sy);
+      ctx.scale(enemy.facing, 1);
+
+      // Hipster Ninja cyan kunai slash arc
+      if (enemy.kind === 'hipster_ninja' && enemy.state === 'attack') {
+        ctx.strokeStyle = '#5ce1e6';
+        ctx.lineWidth = 3.5;
+        ctx.globalAlpha = 0.85;
+        ctx.beginPath();
+        ctx.arc(14, -46, 26, -0.95, 0.85);
+        ctx.stroke();
+      }
+
+      // Aggressive Barista stainless tray shield sheen + telegraph
+      if (enemy.kind === 'aggressive_barista' && enemy.shieldHp > 0 && enemy.state !== 'knockdown' && enemy.state !== 'dead') {
+        ctx.strokeStyle = 'rgba(130, 235, 255, 0.55)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(22, -68);
+        ctx.lineTo(22, -30);
+        ctx.stroke();
+      }
+
+      // Unicycle Bruiser charge telegraph & speed streaks
+      if (enemy.kind === 'unicycle_bruiser' && (enemy.state === 'windup' || enemy.state === 'charge')) {
+        ctx.strokeStyle = '#ff7b47';
+        ctx.lineWidth = 2.5;
+        ctx.globalAlpha = 0.8;
+        ctx.beginPath();
+        ctx.moveTo(-26, -68);
+        ctx.lineTo(-46, -68);
+        ctx.moveTo(-22, -46);
+        ctx.lineTo(-44, -46);
+        ctx.stroke();
+      }
+
+      // THE SUB-ZERO CYCLIST Boss Cryo Aura, Phase 2 Overdrive Halo & Telegraph Ring!
+      if (enemy.kind === 'subzero_cyclist') {
+        const isP2 = enemy.phase === 2;
+        const glow = isP2 ? '#ff4d94' : '#4de8ff';
+        if (isP2 && enemy.state !== 'dead') {
+          ctx.strokeStyle = '#ff4d94';
+          ctx.lineWidth = 2;
+          ctx.globalAlpha = 0.45 + Math.sin(tick * 0.4) * 0.25;
+          ctx.beginPath();
+          ctx.ellipse(0, -56, 54, 48, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        if (enemy.state === 'windup' || enemy.state === 'special') {
+          ctx.strokeStyle = glow;
+          ctx.lineWidth = 3;
+          ctx.globalAlpha = 0.85;
+          ctx.beginPath();
+          ctx.arc(0, -56, 50 + Math.sin(tick * 0.5) * 6, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        lights.push({
+          x: ix,
+          y: sy - 54,
+          radius: isP2 ? 165 : 128,
+          color: glow,
+          intensity: isP2 ? 0.52 : 0.36,
+        });
+      }
+
+      // Faceted Cracked Ice Encasement (El Monstro's Fimbulwinter Riff!)
+      if (frozen) {
+        const hBox = enemy.isBoss ? 124 : enemy.kind === 'unicycle_bruiser' && enemy.mounted ? 116 : 94;
+        const wBox = enemy.isBoss ? 86 : 48;
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = 'rgba(120, 235, 255, 0.44)';
+        ctx.fillRect(-wBox / 2, -hBox, wBox, hBox + 2);
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.36)';
+        ctx.beginPath();
+        ctx.moveTo(-wBox / 2 + 2, -hBox + 2);
+        ctx.lineTo(-wBox / 2 + 18, -hBox + 2);
+        ctx.lineTo(-wBox / 2 + 2, -hBox + 30);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(-wBox / 2, -hBox, wBox, hBox + 2);
+      }
+
+      ctx.restore();
+
+      // Styled mini overhead HP bar for damaged non-boss enemies
+      if (!enemy.isBoss && enemy.hp < enemy.maxHp && enemy.hp > 0) {
+        const bw = 38;
+        const bx = sx - bw / 2;
+        const by = sy - (enemy.kind === 'unicycle_bruiser' && enemy.mounted ? 122 : 102);
+        ctx.fillStyle = '#090c14';
+        ctx.fillRect(bx - 1, by - 1, bw + 2, 6);
+        ctx.fillStyle = '#ffe066';
+        ctx.fillRect(bx, by, Math.max(1, Math.round((enemy.displayHp / enemy.maxHp) * bw)), 4);
+        ctx.fillStyle = '#e63946';
+        ctx.fillRect(bx, by, Math.max(1, Math.round((enemy.hp / enemy.maxHp) * bw)), 4);
+      }
+      return;
+    }
+
     const walking = enemy.state === 'approach';
     const walkRad = (Math.floor((tick * 0.25) % 8) / 8) * Math.PI * 2;
     const stride = walking ? Math.sin(walkRad) * 9 : 0;
