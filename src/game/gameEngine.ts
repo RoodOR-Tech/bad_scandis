@@ -83,6 +83,8 @@ export class BadScandisGame {
   private scooterTimer = 320;
   private stageClearDelay = 0;
   private goArrowWasShown = false;
+  private stormFlash = 0;
+  private stormTimer = 280;
 
   private ebikeState: EBikeJoustState | null = null;
   private totalStageScore = 0;
@@ -111,6 +113,8 @@ export class BadScandisGame {
     this.stageClearDelay = 0;
     this.totalStageScore = 0;
     this.goArrowWasShown = false;
+    this.stormFlash = 0;
+    this.stormTimer = 260;
 
     const p2Hero: HeroId = this.selectedHero === 'odin' ? 'ant' : 'odin';
     this.input.setTwoPlayerKeyboard(this.playMode === '2p_local');
@@ -136,6 +140,7 @@ export class BadScandisGame {
     this.bannerText = 'STAGE 1: PORTLAND — RAIN, COFFEE & CHAOS';
     this.bannerTimer = 170;
     this.sound.playTheme('portland');
+    this.sound.setRainAmbience(true);
   }
 
   public startEBikeJoust(): void {
@@ -144,6 +149,7 @@ export class BadScandisGame {
     this.projectiles = [];
     this.vfx.clear();
     this.ebikeState = createEBikeJoustState();
+    this.sound.setRainAmbience(false);
     this.sound.playTheme('ebike');
   }
 
@@ -325,12 +331,23 @@ export class BadScandisGame {
     this.prevCameraX = this.cameraX;
     if (this.bannerTimer > 0) this.bannerTimer--;
 
-    // Spawn continuous raindrop splash rings on wet asphalt (zero-GC pool!)
-    for (let s = 0; s < 3; s++) {
+    // Periodic PNW storm lightning flash & rolling thunder!
+    if (this.stormFlash > 0) {
+      this.stormFlash = Math.max(0, this.stormFlash - 0.045);
+    }
+    this.stormTimer--;
+    if (this.stormTimer <= 0) {
+      this.stormFlash = 0.92;
+      this.stormTimer = 420 + Math.floor(Math.random() * 440);
+      this.sound.playThunder();
+    }
+
+    // High-density PC wet-asphalt raindrop splash rings (220-pool zero-GC!)
+    for (let s = 0; s < 6; s++) {
       this.vfx.spawnSplash(
         this.cameraX + Math.random() * SCREEN_W,
         LANE_MIN_Y + 6 + Math.random() * (LANE_MAX_Y - LANE_MIN_Y - 6),
-        3.5 + Math.random() * 2.5
+        3.5 + Math.random() * 3.0
       );
     }
 
@@ -936,8 +953,43 @@ export class BadScandisGame {
       // Unshaken safe-area E-Bike HUD!
       renderEBikeHud(ctx, this.ebikeState);
     } else {
-      // Layers 1-3: Sky, Burnside Brick, Textured Wet Asphalt & Masked Puddle Reflections
-      this.portland.drawBackground(ctx, renderCamX, this.tick, lights);
+      // Layers 1-3: Sky (+ Storm Lightning), Burnside Brick, Textured Wet Asphalt & Masked Puddle Reflections
+      this.portland.drawBackground(ctx, renderCamX, this.tick, lights, this.stormFlash);
+      // PC-Class Real-Time Puddle Reflections of live heroes & enemies!
+      const reflectActors: Array<{
+        x: number;
+        y: number;
+        z: number;
+        color: string;
+        accent: string;
+        width: number;
+        height: number;
+      }> = [];
+      for (const h of this.heroes) {
+        if (h.action === 'ko') continue;
+        reflectActors.push({
+          x: h.prevX + (h.x - h.prevX) * alpha,
+          y: h.prevY + (h.y - h.prevY) * alpha,
+          z: h.prevZ + (h.z - h.prevZ) * alpha,
+          color: h.heroId === 'odin' ? '#4e5e2e' : '#7a1c2d',
+          accent: h.heroId === 'odin' ? '#e8682c' : '#5ce1e6',
+          width: 24,
+          height: 88,
+        });
+      }
+      for (const e of this.enemies) {
+        if (e.state === 'dead') continue;
+        reflectActors.push({
+          x: e.prevX + (e.x - e.prevX) * alpha,
+          y: e.prevY + (e.y - e.prevY) * alpha,
+          z: e.prevZ + (e.z - e.prevZ) * alpha,
+          color: e.isBoss ? '#4de8ff' : '#2b314a',
+          accent: e.isBoss ? '#ff4d94' : '#d9445f',
+          width: e.isBoss ? 44 : 22,
+          height: e.isBoss ? 100 : 82,
+        });
+      }
+      this.portland.drawActorPuddleReflections(ctx, renderCamX, reflectActors, this.tick);
       // Ground impact craters/decals & raindrop splash rings
       this.actors.drawDecals(ctx, this.vfx.decals, renderCamX);
       this.portland.drawSplashRings(ctx, this.vfx.splashes, renderCamX);

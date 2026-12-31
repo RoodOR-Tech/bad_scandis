@@ -2,55 +2,33 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta
-      name="viewport"
-      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
-    />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#0b0d17" />
-    <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230b0d17'/%3E%3Cpath d='M18 3L7 18h8l-2 11 12-16h-8z' fill='%23f5c242' stroke='%235ce1e6' stroke-width='1.5'/%3E%3C/svg%3E" />
-    <link rel="manifest" href="./manifest.webmanifest" />
-    <title>Bad Scandi's — Arcade Beat-'Em-Up</title>
+    <title>Bad Scandi's — PC Browser Arcade Beat-'Em-Up</title>
   </head>
   <body>
     <div id="app">
       <div id="stage-shell">
         <canvas id="game-canvas" width="640" height="360"></canvas>
         <div id="crt-overlay" aria-hidden="true"></div>
-        <div id="touch-controls" class="hidden" aria-label="Touch Controls">
-          <div id="dpad-zone">
-            <div id="dpad-base">
-              <div id="dpad-knob"></div>
-            </div>
-          </div>
-          <div id="action-cluster">
-            <button class="arcade-btn btn-ovr" data-action="overdrive">OVR</button>
-            <button class="arcade-btn btn-sp2" data-action="defSpecial">DEF</button>
-            <button class="arcade-btn btn-sp1" data-action="fwdSpecial">SPC</button>
-            <button class="arcade-btn btn-dash" data-action="dash">DSH</button>
-            <button class="arcade-btn btn-jmp" data-action="jump">JMP</button>
-            <button class="arcade-btn btn-atk" data-action="attack">ATK</button>
-          </div>
-          <button id="touch-pause-btn" class="arcade-pill" data-action="pause">II</button>
-        </div>
       </div>
 
       <div id="top-bar">
-        <span class="brand-tag">BAD SCANDI'S // v0.2 HI-BIT</span>
+        <span class="brand-tag">BAD SCANDI'S // v0.3 PC HI-BIT</span>
         <div class="bar-controls">
+          <span id="fps-readout" class="bar-stat" title="Live Render Refresh Rate">60 FPS</span>
           <button id="btn-mute" class="bar-btn" title="Toggle Audio">SFX: ON</button>
           <button id="btn-crt" class="bar-btn" title="Toggle CRT Scanlines">CRT: ON</button>
-          <button id="btn-touch-toggle" class="bar-btn" title="Toggle Touch Overlay">TOUCH: AUTO</button>
-          <button id="btn-help" class="bar-btn" title="Controls">CONTROLS</button>
-          <button id="btn-fullscreen" class="bar-btn" title="Fullscreen">FULL</button>
+          <button id="btn-help" class="bar-btn" title="PC Controls">CONTROLS</button>
+          <button id="btn-fullscreen" class="bar-btn" title="Fullscreen (F11)">FULLSCREEN</button>
         </div>
       </div>
 
       <div id="controls-modal" class="modal hidden" role="dialog" aria-modal="true">
         <div class="modal-card">
           <div class="modal-header">
-            <h2>ARCADE CONTROLS</h2>
+            <h2>PC ARCADE CONTROLS</h2>
             <button id="btn-close-help" class="bar-btn">CLOSE</button>
           </div>
           <div class="controls-grid">
@@ -69,23 +47,16 @@
               </ul>
             </div>
             <div>
-              <h3>2P Co-op &amp; Gamepad</h3>
+              <h3>2P Local Co-op &amp; Gamepads</h3>
               <ul>
                 <li><span>2P Move (Local 2P)</span><kbd>Arrow Keys</kbd> (P1 uses WASD)</li>
                 <li><span>2P Atk / Jmp / Fwd / Def</span><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd> (Numpad) or <kbd>,</kbd> <kbd>.</kbd> <kbd>/</kbd> <kbd>;</kbd></li>
                 <li><span>2P Dash / Overdrive</span><kbd>5</kbd> / <kbd>6</kbd> (Numpad) or <kbd>'</kbd> / <kbd>RShift</kbd></li>
-                <li><span>Bluetooth Gamepad</span>D-Pad/Stick, X=Atk, A=Jmp, B=Fwd, Y=Def, RB=Dash, LB/LT=Overdrive</li>
-                <li><span>Mobile Touch</span>Landscape Virtual Stick + 6-Button Arcade Deck</li>
+                <li><span>USB / Bluetooth Gamepad</span>D-Pad/Stick, X=Atk (Hold=Charge), A=Jmp, B=Fwd, Y=Def, RB=Dash, LB/LT=Overdrive</li>
+                <li><span>Arcade Fightsticks</span>Standard Web Gamepad API mapping (2 sticks supported)</li>
               </ul>
             </div>
           </div>
-        </div>
-      </div>
-
-      <div id="rotate-hint" class="hidden">
-        <div class="rotate-card">
-          <div class="rotate-icon">📱↻</div>
-          <p>ROTATE TO LANDSCAPE FOR FULL ARCADE MODE</p>
         </div>
       </div>
     </div>

@@ -202,7 +202,7 @@ describe("Bad Scandi's v0.2 Hand-to-Hand, Charge & Special Energy Combat", () =>
       });
     }
     expect(bounced).toBe(true);
-    expect(pools.shells.length).toBe(64);
+    expect(pools.shells.length).toBe(160);
   });
 
   it('E-Bike Joust spawns Odin shots and El Monstro axe swings cleanly at 640x360', () => {

@@ -24,29 +24,15 @@ function emptyInput(): InputState {
   };
 }
 
-interface TouchVirtualState {
-  moveX: number;
-  moveY: number;
-  buttons: Record<string, boolean>;
-}
-
 /**
- * Unified 60 Hz arcade input manager supporting:
- * - Keyboard (1P WASD+Arrows, or 2P local split WASD vs Arrows)
- * - Touch landscape virtual stick + 6-button arcade deck
- * - Bluetooth Gamepad API (up to 2 controllers)
+ * PC Browser 60 Hz arcade input manager supporting:
+ * - Keyboard (1P WASD+Arrows, or 2P local split WASD vs Arrows + Numpad/Punctuation)
+ * - Dual USB / Bluetooth Gamepads & Arcade Fightsticks (Web Gamepad API)
  * Latches rapid keydowns so single-frame taps are never dropped.
  */
 export class InputManager {
   private keysDown = new Set<string>();
   private pendingKeyPresses = new Set<string>();
-
-  private touchState: TouchVirtualState = {
-    moveX: 0,
-    moveY: 0,
-    buttons: {},
-  };
-  private prevTouchButtons: Record<string, boolean> = {};
 
   private prevGamepadButtons: boolean[][] = [[], []];
   private lastTapDir: [-1 | 0 | 1, -1 | 0 | 1] = [0, 0];
@@ -60,116 +46,19 @@ export class InputManager {
   private p2: InputState = emptyInput();
   private twoPlayerKeyboard = false;
 
-  public touchAutoDetected = false;
-
   constructor() {
     window.addEventListener('keydown', this.onKeyDown, { passive: false });
     window.addEventListener('keyup', this.onKeyUp);
     window.addEventListener('blur', this.onBlur);
-
-    this.touchAutoDetected =
-      'ontouchstart' in window || navigator.maxTouchPoints > 0;
   }
 
   public setTwoPlayerKeyboard(enabled: boolean): void {
     this.twoPlayerKeyboard = enabled;
   }
 
-  public bindTouchControls(
-    dpadZone: HTMLElement | null,
-    dpadKnob: HTMLElement | null,
-    actionButtons: NodeListOf<HTMLElement>
-  ): void {
-    if (dpadZone && dpadKnob) {
-      let activeTouchId: number | null = null;
-      const maxRadius = 38;
-
-      const updateStick = (clientX: number, clientY: number) => {
-        const rect = dpadZone.getBoundingClientRect();
-        const cx = rect.left + rect.width / 2;
-        const cy = rect.top + rect.height / 2;
-        let dx = clientX - cx;
-        let dy = clientY - cy;
-        const dist = Math.hypot(dx, dy);
-        if (dist > maxRadius) {
-          dx = (dx / dist) * maxRadius;
-          dy = (dy / dist) * maxRadius;
-        }
-        dpadKnob.style.transform = `translate(${dx}px, ${dy}px)`;
-        const normX = dx / maxRadius;
-        const normY = dy / maxRadius;
-        this.touchState.moveX = Math.abs(normX) > 0.18 ? normX : 0;
-        this.touchState.moveY = Math.abs(normY) > 0.18 ? normY : 0;
-      };
-
-      const resetStick = () => {
-        activeTouchId = null;
-        this.touchState.moveX = 0;
-        this.touchState.moveY = 0;
-        dpadKnob.style.transform = 'translate(0px, 0px)';
-      };
-
-      dpadZone.addEventListener(
-        'pointerdown',
-        (e) => {
-          e.preventDefault();
-          activeTouchId = e.pointerId;
-          dpadZone.setPointerCapture(e.pointerId);
-          updateStick(e.clientX, e.clientY);
-        },
-        { passive: false }
-      );
-      dpadZone.addEventListener(
-        'pointermove',
-        (e) => {
-          if (activeTouchId !== e.pointerId) return;
-          e.preventDefault();
-          updateStick(e.clientX, e.clientY);
-        },
-        { passive: false }
-      );
-      dpadZone.addEventListener('pointerup', (e) => {
-        if (activeTouchId === e.pointerId) resetStick();
-      });
-      dpadZone.addEventListener('pointercancel', (e) => {
-        if (activeTouchId === e.pointerId) resetStick();
-      });
-    }
-
-    actionButtons.forEach((btn) => {
-      const action = btn.dataset.action;
-      if (!action) return;
-
-      const setActive = (val: boolean) => {
-        this.touchState.buttons[action] = val;
-        btn.classList.toggle('active', val);
-      };
-
-      btn.addEventListener(
-        'pointerdown',
-        (e) => {
-          e.preventDefault();
-          btn.setPointerCapture(e.pointerId);
-          setActive(true);
-        },
-        { passive: false }
-      );
-      btn.addEventListener('pointerup', () => setActive(false));
-      btn.addEventListener('pointercancel', () => setActive(false));
-    });
-  }
-
   private onKeyDown = (e: KeyboardEvent): void => {
-    const blocked = [
-      'ArrowUp',
-      'ArrowDown',
-      'ArrowLeft',
-      'ArrowRight',
-      'Space',
-    ];
-    if (blocked.includes(e.code)) {
-      e.preventDefault();
-    }
+    const blocked = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'];
+    if (blocked.includes(e.code)) e.preventDefault();
     if (!this.keysDown.has(e.code)) {
       this.pendingKeyPresses.add(e.code);
     }
@@ -183,9 +72,6 @@ export class InputManager {
   private onBlur = (): void => {
     this.keysDown.clear();
     this.pendingKeyPresses.clear();
-    this.touchState.moveX = 0;
-    this.touchState.moveY = 0;
-    this.touchState.buttons = {};
   };
 
   private keyDown(code: string): boolean {
@@ -194,14 +80,6 @@ export class InputManager {
 
   private keyPressed(code: string): boolean {
     return this.pendingKeyPresses.has(code);
-  }
-
-  private touchDown(action: string): boolean {
-    return !!this.touchState.buttons[action];
-  }
-
-  private touchPressed(action: string): boolean {
-    return !!this.touchState.buttons[action] && !this.prevTouchButtons[action];
   }
 
   private readGamepad(index: 0 | 1): {
@@ -272,9 +150,6 @@ export class InputManager {
     return triggered;
   }
 
-  /**
-   * Poll once per 60 Hz simulation step.
-   */
   public poll(): void {
     const gp0 = this.readGamepad(0);
     const gp1 = this.readGamepad(1);
@@ -287,8 +162,6 @@ export class InputManager {
     if (this.keyDown('KeyW') || (!this.twoPlayerKeyboard && this.keyDown('ArrowUp'))) p1y -= 1;
     if (this.keyDown('KeyS') || (!this.twoPlayerKeyboard && this.keyDown('ArrowDown'))) p1y += 1;
 
-    if (Math.abs(this.touchState.moveX) > 0.05) p1x = this.touchState.moveX;
-    if (Math.abs(this.touchState.moveY) > 0.05) p1y = this.touchState.moveY;
     if (Math.abs(gp0.moveX) > 0.1) p1x = gp0.moveX;
     if (Math.abs(gp0.moveY) > 0.1) p1y = gp0.moveY;
 
@@ -298,27 +171,10 @@ export class InputManager {
       p1y /= p1Mag;
     }
 
-    const p1AtkDown =
-      this.keyDown('KeyJ') ||
-      this.keyDown('KeyZ') ||
-      this.touchDown('attack') ||
-      !!gp0.buttons[2];
-    const p1AtkPressed =
-      this.keyPressed('KeyJ') ||
-      this.keyPressed('KeyZ') ||
-      this.touchPressed('attack') ||
-      !!gp0.pressed[2];
-
-    const p1JmpDown =
-      this.keyDown('KeyK') ||
-      this.keyDown('KeyX') ||
-      this.touchDown('jump') ||
-      !!gp0.buttons[0];
-    const p1JmpPressed =
-      this.keyPressed('KeyK') ||
-      this.keyPressed('KeyX') ||
-      this.touchPressed('jump') ||
-      !!gp0.pressed[0];
+    const p1AtkDown = this.keyDown('KeyJ') || this.keyDown('KeyZ') || !!gp0.buttons[2];
+    const p1AtkPressed = this.keyPressed('KeyJ') || this.keyPressed('KeyZ') || !!gp0.pressed[2];
+    const p1JmpDown = this.keyDown('KeyK') || this.keyDown('KeyX') || !!gp0.buttons[0];
+    const p1JmpPressed = this.keyPressed('KeyK') || this.keyPressed('KeyX') || !!gp0.pressed[0];
 
     this.p1 = {
       moveX: p1x,
@@ -343,32 +199,15 @@ export class InputManager {
       attackPressed: p1AtkPressed,
       jump: p1JmpDown,
       jumpPressed: p1JmpPressed,
-      fwdSpecialPressed:
-        this.keyPressed('KeyL') ||
-        this.keyPressed('KeyC') ||
-        this.touchPressed('fwdSpecial') ||
-        !!gp0.pressed[1],
-      defSpecialPressed:
-        this.keyPressed('KeyU') ||
-        this.keyPressed('KeyV') ||
-        this.touchPressed('defSpecial') ||
-        !!gp0.pressed[3],
-      dashPressed:
-        this.keyPressed('KeyI') ||
-        this.keyPressed('ShiftLeft') ||
-        this.touchPressed('dash') ||
-        !!gp0.pressed[5],
+      fwdSpecialPressed: this.keyPressed('KeyL') || this.keyPressed('KeyC') || !!gp0.pressed[1],
+      defSpecialPressed: this.keyPressed('KeyU') || this.keyPressed('KeyV') || !!gp0.pressed[3],
+      dashPressed: this.keyPressed('KeyI') || this.keyPressed('ShiftLeft') || !!gp0.pressed[5],
       overdrivePressed:
         this.keyPressed('KeyO') ||
         this.keyPressed('Space') ||
-        this.touchPressed('overdrive') ||
         !!gp0.pressed[4] ||
         !!gp0.pressed[6],
-      pausePressed:
-        this.keyPressed('Escape') ||
-        this.keyPressed('KeyP') ||
-        this.touchPressed('pause') ||
-        !!gp0.pressed[9],
+      pausePressed: this.keyPressed('Escape') || this.keyPressed('KeyP') || !!gp0.pressed[9],
       confirmPressed:
         this.keyPressed('Enter') ||
         this.keyPressed('Space') ||
@@ -380,7 +219,7 @@ export class InputManager {
       doubleTapVert: this.updateDoubleTapVert(0, p1y),
     };
 
-    // Player 2 (Arrows + Numpad / punctuation or Gamepad #2)
+    // Player 2 (Local Keyboard Arrows + Numpad/Punctuation OR Gamepad #2)
     let p2x = 0;
     let p2y = 0;
     if (this.twoPlayerKeyboard) {
@@ -404,34 +243,14 @@ export class InputManager {
       downPressed: this.keyPressed('ArrowDown') || !!gp1.pressed[13],
       leftPressed: this.keyPressed('ArrowLeft') || !!gp1.pressed[14],
       rightPressed: this.keyPressed('ArrowRight') || !!gp1.pressed[15],
-      attack:
-        this.keyDown('Numpad1') ||
-        this.keyDown('Comma') ||
-        !!gp1.buttons[2],
-      attackPressed:
-        this.keyPressed('Numpad1') ||
-        this.keyPressed('Comma') ||
-        !!gp1.pressed[2],
-      jump:
-        this.keyDown('Numpad2') ||
-        this.keyDown('Period') ||
-        !!gp1.buttons[0],
-      jumpPressed:
-        this.keyPressed('Numpad2') ||
-        this.keyPressed('Period') ||
-        !!gp1.pressed[0],
-      fwdSpecialPressed:
-        this.keyPressed('Numpad3') ||
-        this.keyPressed('Slash') ||
-        !!gp1.pressed[1],
+      attack: this.keyDown('Numpad1') || this.keyDown('Comma') || !!gp1.buttons[2],
+      attackPressed: this.keyPressed('Numpad1') || this.keyPressed('Comma') || !!gp1.pressed[2],
+      jump: this.keyDown('Numpad2') || this.keyDown('Period') || !!gp1.buttons[0],
+      jumpPressed: this.keyPressed('Numpad2') || this.keyPressed('Period') || !!gp1.pressed[0],
+      fwdSpecialPressed: this.keyPressed('Numpad3') || this.keyPressed('Slash') || !!gp1.pressed[1],
       defSpecialPressed:
-        this.keyPressed('Numpad4') ||
-        this.keyPressed('Semicolon') ||
-        !!gp1.pressed[3],
-      dashPressed:
-        this.keyPressed('Numpad5') ||
-        this.keyPressed('Quote') ||
-        !!gp1.pressed[5],
+        this.keyPressed('Numpad4') || this.keyPressed('Semicolon') || !!gp1.pressed[3],
+      dashPressed: this.keyPressed('Numpad5') || this.keyPressed('Quote') || !!gp1.pressed[5],
       overdrivePressed:
         this.keyPressed('Numpad6') ||
         this.keyPressed('ShiftRight') ||
@@ -444,9 +263,7 @@ export class InputManager {
       doubleTapVert: this.updateDoubleTapVert(1, p2y),
     };
 
-    // Consume latched key presses for this 60 Hz frame
     this.pendingKeyPresses.clear();
-    this.prevTouchButtons = { ...this.touchState.buttons };
   }
 
   public getInput(slot: 0 | 1): InputState {

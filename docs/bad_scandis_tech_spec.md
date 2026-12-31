@@ -1,22 +1,22 @@
-# *Bad Scandi's* — Technical Specification (v0.2 — HD-2D Hi-Bit Architecture)
+# *Bad Scandi's* — Technical Specification (v0.3 — PC Browser HD-2D Hi-Bit Architecture)
 
-This document defines the concrete rendering, asset pipeline, animation, 2D lighting, HUD, and performance architecture required to elevate *Bad Scandi's* from the v0.1 prototype to our **Streets of Rage 3 + HD-2D Hi-Bit** production benchmark while sustaining **60–120 FPS** on modern iOS and Android phones.
+This document defines the rendering, asset pipeline, animation, 2D lighting, audio, and performance architecture for *Bad Scandi's* on **PC Web Browsers** (16:9 1080p–4K fullscreen, Keyboard + Dual Gamepads/Fightsticks), leveraging desktop GPU/CPU horsepower for **Streets of Rage 3 + HD-2D Hi-Bit** richness at **60–144+ FPS**.
 
 ---
 
-## 1. Display, Logical Resolution & Render Architecture
+## 1. Display, Logical Resolution & Desktop Render Architecture
 
-### 1.1 Internal Resolution & Scaling
-* **Logical Playfield:** **`640 × 360 px`** (16:9 native Hi-Bit).
-  * Scales cleanly at integer `2×` (`1280×720`), `3×` (`1920×1080`), and `4×` (`2560×1440`) with nearest-neighbor upscaling (`image-rendering: pixelated` / `GL_NEAREST`) so pixel clusters stay razor-sharp.
-  * Walkable 2.5D belt band: `LANE_MIN_Y = 204` to `LANE_MAX_Y = 334` (`130 px` depth range, giving generous vertical lane dodging and clear fighter separation).
-* **Rendering Backend Strategy:**
-  * **Primary Production Renderer:** Lightweight **WebGL2 2D Sprite & Lighting Batcher** (zero heavy engine bloat, or PixiJS v8 custom filter pass) supporting single-pass diffuse + baked normal-map lighting, puddle-mask reflection shaders, and additive VFX blending.
-  * **Fallback / Tooling Renderer:** HTML5 Canvas 2D renderer sharing the exact same atlas metadata (`AtlasManifest`) and pre-baked offscreen tile/light buffers for instant browser/headless testing.
+### 1.1 Internal Resolution & Crisp Integer Scaling
+* **Logical Playfield:** **`640 × 360 px`** (native 16:9 Hi-Bit — exact `2×` to 720p, `3×` to 1080p, `4×` to 1440p, `6×` to 4K with nearest-neighbor crisp pixel presentation).
+* **Walkable 2.5D Belt Band:** `LANE_MIN_Y = 204` to `LANE_MAX_Y = 334` (`130 px` depth range).
+* **Desktop GPU Acceleration Path:**
+  * Current v0.2/v0.3 renderer uses pre-baked offscreen tile/texture canvases + hardware-accelerated 2D compositing with masked real-time puddle reflections (neon + live actors) and dynamic lighting.
+  * Planned WebGL2 upgrade path unlocks single-pass `diffuse + normalMap` per-pixel rim lighting, real-time Gaussian neon bloom, and optional authentic CRT aperture-grille post-processing with zero CPU overhead.
 
-### 1.2 Mobile Viewport & Safe-Area Handling
-* Wrap the viewport canvas with CSS safe-area insets (`env(safe-area-inset-top)`, `env(safe-area-inset-left)`, `env(safe-area-inset-right)`, `env(safe-area-inset-bottom)`).
-* Define a logical **`HUD_SAFE_INSET = { top: 6, side: 14, bottom: 8 }`** inside `640 × 360`. All top HUD elements, portraits, titles, `"GO! >>>"` prompts, and bottom control hints **must** lay out strictly within `[14, 626]` horizontally so zero characters clip on notched/rounded mobile screens or 16:9 desktop viewports.
+### 1.2 Desktop Fullscreen Viewport & Controls (Zero Mobile Clutter)
+* Pure desktop arcade viewport (`16:9` aspect-locked, instant Fullscreen toggle, zero touch controls or portrait hints).
+* Input priority: **PC Keyboard** (1P `WASD`+`J/K/L/U/I/O` or local 2P split `WASD` vs `Arrow Keys` + Numpad) and **Dual USB/Bluetooth Gamepads / Arcade Fightsticks** via the Web Gamepad API.
+* Logical **`HUD_SAFE = { TOP: 6, SIDE: 14, BOTTOM: 8 }`** keeps all HUD portraits, meters, scores, and `"GO! >>>"` prompts framed cleanly with balanced arcade bezel margins.
 
 ---
 
@@ -153,43 +153,39 @@ Rendering pipeline executes in **5 deterministic passes** per frame:
 
 ---
 
-## 6. Performance Guardrails (60–120 FPS on Modern Mobile)
+## 6. Performance Guardrails (60–144+ FPS on PC Browsers)
 
-### 6.1 Fixed 60 Hz Simulation + Interpolated Rendering
-To guarantee deterministic combat frame data across 60 Hz, 90 Hz, and 120 Hz (iOS ProMotion / Android LTPO) displays:
-* All combat physics, AI, hitboxes, cooldowns, and hit-stop run strictly at **`FIXED_DT = 1 / 60` s** (`max accumulator clamp = 0.05 s`).
+### 6.1 Fixed 60 Hz Simulation + Interpolated High-Refresh Rendering
+To guarantee deterministic combat frame data across 60 Hz, 120 Hz, 144 Hz, and 240 Hz desktop monitors (and future WebRTC rollback online co-op):
+* All combat physics, AI, hitboxes, cooldowns, and localized hit-stop run strictly at **`FIXED_DT = 1 / 60` s** (`max accumulator clamp = 0.05 s`).
 * Every dynamic entity and the stage camera store `(prevX, prevY, prevZ)` copied at the start of each fixed tick.
-* The render loop runs at native display refresh rate (`60–120 Hz`) using `alpha = accumulator / FIXED_DT`:
+* The render loop runs at native monitor refresh rate using `alpha = accumulator / FIXED_DT`:
   ```ts
   const renderX = entity.prevX + (entity.x - entity.prevX) * alpha;
   const renderY = entity.prevY + (entity.y - entity.prevY) * alpha;
   const renderZ = entity.prevZ + (entity.z - entity.prevZ) * alpha;
   ```
 
-### 6.2 Zero-GC Pre-Allocated Pools
-No `new` allocations or array splicing inside hot 60 Hz / 120 Hz loops. All transient objects use fixed-capacity typed/struct pools with active-count swap-remove:
+### 6.2 Zero-GC Pre-Allocated Desktop VFX Pools (4× Capacity)
+Desktop CPU/RAM allows generous persistent debris, rain, and combat density with zero per-frame GC allocations:
 
-| Pool | Fixed Capacity | Notes |
+| Pool | Desktop Capacity | Notes |
 | :--- | :---: | :--- |
-| Combat Particles | `512` | Sparks, frost shards, lightning bits, dust, wood splinters |
-| Rain Streaks | `240` | 3 parallax depth tiers (`70` far / `120` mid / `50` near) |
-| Pavement Splash Rings | `96` | Animated ground ellipses clipped to walkable road |
-| Ejected Shell Casings | `64` | Gravity + 2-bounce lifetime ring buffer |
-| Active Projectiles | `64` | Blasters, rail-shots, kegs, kunai, cryo shards, drone lasers |
-| Floating Damage / Callouts | `32` | Pre-pooled structs; drawn in single HUD pass |
-| Ground Decals (Cracks/Scorch) | `24` | FIFO ring buffer for Suplex craters & Kombucha blasts |
+| Combat Particles | `2048` | Sparks, hit rays, lightning forks, frost crystals, wood splinters, dust, prism trails |
+| Rain Streaks | `420` | 3 parallax depth tiers (`130` far / `200` mid / `90` near) |
+| Pavement Splash Rings | `220` | High-density ground ellipses across wet asphalt & puddles |
+| Ejected Shell Casings | `160` | Gravity + 2-bounce brass shells persisting on wet asphalt |
+| Active Projectiles | `128` | Blasters, rail-shots, kegs, kunai, cryo shards, drone lasers |
+| Floating Damage / Callouts | `48` | Pre-pooled structs; edge-clamped so text never clips |
+| Ground Decals (Cracks/Scorch) | `64` | Persistent Suplex craters, frost patches & Kombucha scorches |
 
-### 6.3 Mobile Frame Budget, Draw Calls & Thermal Tiers
-* **Target Hardware Baseline:** iPhone 13 / Pixel 7 (or equivalent mid-tier mobile GPU) in landscape via Capacitor WKWebView / Android WebView or mobile Safari/Chrome.
-* **Hard Frame Budgets:**
-  * Fixed 60 Hz Simulation CPU: **`< 3.5 ms`** per tick.
-  * Render CPU + GPU Submission: **`< 5.0 ms`** per frame (`< 8.3 ms` total to hold locked 120 FPS on ProMotion, `< 16.6 ms` on 60 Hz).
-  * Draw Calls: **`≤ 35 draw calls/frame`** via texture atlas batching.
-  * Texture VRAM Footprint per Stage: **`≤ 64 MB`** uncompressed GPU memory (4 packed 2048² atlases max + 2 portraits).
-* **Dynamic Thermal / Quality Scaling (Never Drops 60 Hz Combat):**
-  * **High (Default):** Full `320×180` normal-mapped lightmap + puddle reflections + 240 rain streaks + 96 splashes.
-  * **Balanced (Auto-fallback if rolling FPS < 55 for 3 s):** Half-density rain (`120` streaks), simplified radial light pools (skip per-pixel normal sampling on distant background), puddle reflection update every 2nd frame.
-  * **Battery Saver (User Toggle):** Locked 60 FPS render cap, baked neon glow sprites without offscreen reflection FBO.
+### 6.3 Desktop Frame Budgets & Lighting Headroom
+* **Target Hardware Baseline:** Mid-range Desktop/Laptop GPU (integrated Iris Xe / Apple M1 / GTX 1650 or better) in Chrome, Firefox, Edge, or Safari at 1080p–4K fullscreen.
+* **Frame Budgets:**
+  * Fixed 60 Hz Simulation CPU: **`< 2.0 ms`** per tick.
+  * Render + Post-Processing: **`< 4.5 ms`** per frame (`< 6.9 ms` total for locked 144 Hz / `< 16.6 ms` for 60 Hz).
+  * Simultaneous Dynamic 2D Lights: Up to **`32` active lights** (neon signs, streetlamps, muzzle flashes, storm lightning, Norse specials, cryo boss aura) + real-time puddle reflections of both neon signs and live passing actors.
+  * Texture Atlas VRAM Budget per Stage: **`≤ 128 MB`** uncompressed (up to `4096 × 4096` packed diffuse + normal atlases).
 
 ---
 

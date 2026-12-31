@@ -420,4 +420,73 @@ export class SoundEngine {
     osc.start(now);
     osc.stop(now + 0.038);
   }
+
+  private rainNode: AudioBufferSourceNode | null = null;
+  private rainGain: GainNode | null = null;
+
+  public setRainAmbience(active: boolean): void {
+    if (!this.ctx || !this.masterGain) return;
+    if (active && !this.rainNode) {
+      const len = this.ctx.sampleRate * 2;
+      const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      let last = 0;
+      for (let i = 0; i < len; i++) {
+        const white = Math.random() * 2 - 1;
+        last = (last + 0.04 * white) / 1.04;
+        data[i] = last * 2.2;
+      }
+      const src = this.ctx.createBufferSource();
+      src.buffer = buf;
+      src.loop = true;
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.value = 1350;
+      filter.Q.value = 0.65;
+      const gain = this.ctx.createGain();
+      gain.gain.value = 0.065;
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.masterGain);
+      src.start();
+      this.rainNode = src;
+      this.rainGain = gain;
+    } else if (!active && this.rainNode) {
+      try {
+        this.rainNode.stop();
+      } catch {
+        // already stopped
+      }
+      this.rainNode.disconnect();
+      this.rainGain?.disconnect();
+      this.rainNode = null;
+      this.rainGain = null;
+    }
+  }
+
+  public playThunder(): void {
+    if (!this.ctx || !this.sfxGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    const dur = 1.15;
+    const bufSize = Math.floor(this.ctx.sampleRate * dur);
+    const buf = this.ctx.createBuffer(1, bufSize, this.ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < bufSize; i++) {
+      const env = Math.exp(-i / (bufSize * 0.42));
+      data[i] = (Math.random() * 2 - 1) * env;
+    }
+    const noise = this.ctx.createBufferSource();
+    noise.buffer = buf;
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(240, now);
+    lp.frequency.exponentialRampToValueAtTime(62, now + dur);
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.42, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+    noise.connect(lp);
+    lp.connect(gain);
+    gain.connect(this.sfxGain);
+    noise.start(now);
+  }
 }

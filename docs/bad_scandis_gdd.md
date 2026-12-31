@@ -5,13 +5,13 @@
 ## 1. High Concept, Benchmark & Design Pillars
 
 * **Title:** *Bad Scandi's*
-* **Genre:** 2.5D Belt-Scrolling Beat-'Em-Up (1–2 Player Local / Online Co-op)
-* **Target Platform:** Modern iOS & Android (Landscape, Touch + Bluetooth Controller) + Desktop Web
-* **Visual & Mechanical Benchmark:** *Streets of Rage 3* dash-and-roll kinetic combat and stage variety, elevated to **modern HD-2D Hi-Bit pixel art** (*Streets of Rage 4*, *TMNT: Shredder's Revenge*, *Final Fight LNS*).
+* **Genre:** 2.5D Belt-Scrolling Beat-'Em-Up (1–2 Player Local Co-op + Future WebRTC Online Co-op)
+* **Target Platform:** **PC Web Browser** (Desktop Chrome / Edge / Firefox / Safari — 16:9 Fullscreen 1080p–4K, Keyboard + Dual USB/Bluetooth Gamepads / Arcade Fightsticks)
+* **Visual & Mechanical Benchmark:** *Streets of Rage 3* dash-and-roll kinetic combat and stage variety, elevated with **desktop-class HD-2D Hi-Bit polish** (*Streets of Rage 4*, *TMNT: Shredder's Revenge*, *Final Fight LNS*).
 * **Core Tone:** 1980s *Bad Dudes* arcade bravado meets craft beer, rock music, e-bikes, video games, and Norse mythology.
 * **Three Design Pillars:**
-  1. **Matched-Weight Contrast:** Both heroes share the same ~200 lb athletic build, but play completely differently (Ranged Gunslinger vs. Melee Weapon Master).
-  2. **Locked Arcade Feel:** 60 Hz fixed combat physics with localized hit-stop, crisp 2D normal-mapped lighting, and interpolated 60–120 FPS rendering—zero stutter on modern phones.
+  1. **Matched-Weight Contrast:** Both heroes share the same ~200 lb athletic build, but play completely differently (Tactical Hand-to-Hand + Dual Blasters vs. Heavy Street Brawler + War-Axe Guitar).
+  2. **Locked Arcade Feel:** 60 Hz fixed combat physics with localized hit-stop, crisp desktop 2D lighting/reflections, and interpolated 60–240 Hz rendering.
   3. **Mythic Street Style:** Gritty, textured real-world cities (Portland → Long Island → Denmark → Germany → Barcelona) elevated by Norse-themed special moves.
 
 ### v0.1 Vertical Slice Gap Audit (Eliminated in v0.2+)
@@ -125,35 +125,35 @@ Stage 1 (*Burnside Street → Food Cart Pods → Under St. Johns Bridge → Will
 4. **Layer 4 — Foreground Passing Elements (`1.25x–1.40x` parallax):** Fast-passing dark silhouettes of ornate Burnside cast-iron streetlights, wooden utility poles covered in stapled indie show posters, overhead trolley/power lines, and fast close-camera rain sheets.
 5. **Layer 5 — Atmospheric Fog & Mist:** Subtle low-lying PNW rain mist drifting across the far skyline/midground boundary and glowing volumetric halos around neon/streetlamps—carefully tuned so the playable Layer 3 fighters retain crisp, high-contrast silhouette readability at all times.
 
-### 4.4 2D Lighting, Wet Reflections & Combat VFX
-* **Neon Light Pools & Wet-Asphalt Reflections:**
-  * Every neon sign (hot pink, amber gold, electric cyan, lime green) and streetlamp projects colored ambient light pools onto nearby brickwork, rim-lights characters passing underneath (using baked normal maps), and renders **vertically flipped, horizontally ripple-shimmered colored reflections strictly masked inside Layer 3 asphalt puddles**.
-* **Multi-Speed Parallax Rain & Pavement Splashes:**
-  * Three distinct rain planes (slow thin far rain, medium combat-lane rain, fast thicker foreground streaks) angled cleanly with wind drift.
-  * Continuous **pavement splash rings** (2–4 frame expanding 3–6 px pixel ellipses) popping on wet asphalt and rippling across puddles.
+### 4.4 PC-Class 2D Lighting, Wet Reflections, Storm Atmosphere & Combat VFX
+* **Neon Light Pools, Storm Lightning & Real-Time Wet-Asphalt Reflections:**
+  * Every neon sign (hot pink, amber gold, electric cyan, lime green) and streetlamp projects colored light pools onto nearby brickwork, rim-lights characters passing underneath, and renders **vertically flipped, horizontally ripple-shimmered reflections of BOTH neon signs AND live passing fighters/combat beams strictly masked inside Layer 3 asphalt puddles**.
+  * Periodic **PNW storm lightning flashes** illuminate the stormy sky, Mt. Hood, downtown skyline, and St. Johns Bridge silhouette, synced to rolling procedural thunder and an ambient pouring-rain stereo soundscape.
+* **Dense Multi-Speed Parallax Rain & Pavement Splashes:**
+  * Three distinct rain planes (`420` streaks: far slow mist, mid combat rain, fast foreground streaks) angled cleanly with wind drift, paired with high-density **pavement splash rings** (`220` pool) popping across wet asphalt and puddles.
 * **Crisp Arcade Combat VFX:**
-  * **Odin's Marksman:** Multi-frame star/cone muzzle flashes with momentary point light; **spinning brass shell casings** ejecting backward, bouncing once on the wet asphalt with a subtle metallic clink; **Gungnir's Rail-Shot** manifests rotating golden Norse rune rings at the barrel, a piercing multi-core beam, ionized embers, and radial metal shards when shattering Barista tray shields.
-  * **Ant:** Jagged electric-cyan lightning arcs crackling off the War-Axe Guitar during combos, **Mjölnir's Keg-Return** boomerang wind-rings, **Fimbulwinter Riff** crystalline frost wave + semi-transparent cracked-ice blocks encasing frozen enemies, and **Midgard Suplex** shockwave dust plumes + temporary cracked-asphalt impact decals.
-  * **Universal Hit Feedback:** High-contrast radial arcade hit-sparks (white core + gold/crimson rays), directional sweat/frost/spark bursts, and **3–4 frame localized hit-stop** on heavy blows (6–8 frames on finishers, suplex slams, and Boss KOs) with 1–2 px victim vibration.
+  * **Odin's Marksman:** Multi-frame star/cone muzzle flashes with momentary point light; **persistent spinning brass shell casings** (`160` pool) ejecting backward, bouncing on wet asphalt with metallic clink SFX; **Gungnir's Rail-Shot** manifests rotating golden Norse rune rings at the barrel, a piercing multi-core beam, ionized embers, and radial metal shards when shattering Barista tray shields.
+  * **El Monstro:** Jagged electric-cyan lightning arcs crackling off the War-Axe Guitar during **Thunder-Axe Cleave** and **Jörmungandr Lariat**, **Mjölnir's Keg-Return** boomerang wind-rings, **Fimbulwinter Riff** crystalline frost wave + semi-transparent cracked-ice blocks encasing frozen enemies, and **Midgard Suplex** shockwave dust plumes + persistent cracked-asphalt impact craters.
+  * **Universal Hit Feedback:** High-contrast radial arcade hit-sparks (white core + gold/crimson rays), wood splinters/debris (`2048` particle pool), and **3–4 frame localized hit-stop** on heavy impacts (`6–8` frames on finishers, suplex slams, and Boss KOs) with `±1.5 px` victim vibration.
 
-### 4.5 HUD & Mobile Viewport Polish
-* **Preserved 16-Bit Portraits:** Keep the finalized custom 16-bit portraits (`public/portraits/odin.png` and `public/portraits/ant.png`), displayed inside beveled metallic arcade frames that subtly flash red on damage and glow gold/cyan when Overdrive is full.
-* **Mobile Safe-Area Compliance:** Entire top HUD bar and title screen footer sit inside strict safe-area margins (`min 12 px` logical inset + CSS `env(safe-area-inset-*)`) so notches, Dynamic Islands, and rounded mobile screens **never clip** portraits, names, scores, or control hints.
-* **Styled Arcade Health & Overdrive Meters:**
-  * Replace flat solid bars with beveled, subtly glowing segmented meters: **Health** features dark metallic recess, 10-segment tick marks, color shift (emerald → amber → pulsing crimson), and a *Streets of Rage 4*-style white/red trailing damage drain bar.
-  * **Overdrive** features rune-notched segments, animated electric shimmer while charging, and a high-energy pulsing `OVR READY!` glow when full.
-* **Dynamic `"GO! >>>"` Indicator:** Anchored cleanly in the upper-right safe margin (above the walkable asphalt lane so it never obscures incoming enemies), animating in with kinetic sliding chevrons, golden glow, and an iconic 2-tone arcade `"GO!"` chime when an arena lock clears.
+### 4.5 Desktop Arcade HUD & Fullscreen Viewport
+* **Preserved 16-Bit Portraits:** Keep the finalized custom 16-bit portraits (`public/portraits/odin.png` and `public/portraits/ant.png`) inside beveled metallic arcade bezels that flash red on damage and glow gold/cyan at `100 SP`.
+* **Clean Desktop Viewport (Zero Mobile Touch Clutter):** No virtual touch sticks, phone buttons, or portrait rotate overlays—pure 16:9 widescreen arcade viewport scaling cleanly to 1080p / 1440p / 4K fullscreen with subtle optional CRT scanlines.
+* **Styled Arcade Health & Special Energy (`SP`) Meters:**
+  * **Health:** Beveled metallic recess, 10-segment tick marks, emerald → amber → pulsing crimson ramp, and a *Streets of Rage 4*-style trailing damage drain bar.
+  * **Special Energy (`SP`):** 5 rune-notched segments (`0–100 SP`), animated diagonal shimmer, bright cyan indicator at `≥30 SP`, and pulsing multi-color `MAX!` overdrive glow at `100 SP`.
+* **Dynamic `"GO! >>>"` Indicator:** Anchored cleanly in the upper-right HUD zone (above the walkable asphalt lane), animating with glowing chevrons and a 2-tone arcade `"GO!"` chime when an arena lock clears.
 
 ---
 
 ## 5. Stage 1 Acceptance Checklist (Strict Gate Before Stage 2)
 
-Stage 1 (*Portland — "Rain, Coffee & Chaos"*) is **not considered complete** until every item below passes visual, gameplay, and mobile performance review:
+Stage 1 (*Portland — "Rain, Coffee & Chaos"*) is **not considered complete** until every item below passes visual, gameplay, and desktop browser performance review:
 
-- [ ] **Sprites & Portraits:** Both heroes render at minimum `96 × 128 px` Hi-Bit cells matching their HUD portraits (P1 glasses/beard/olive+orange jacket; Ant side-part black hair/clean-shaven/biker vest + War-Axe Guitar) with full mandatory frame counts (Idle 4–6, Walk 6–8, 4-hit combo, Jump/Air, SoR3 Dash/Roll, Hitstun/KD/Get-up, and bespoke frames for all Norse specials).
+- [ ] **Sprites & Portraits:** Both heroes render at minimum `96 × 128 px` Hi-Bit cells matching their HUD portraits (P1 glasses/beard/olive+orange jacket; El Monstro side-part black hair/clean-shaven/biker vest + War-Axe Guitar) with full hand-to-hand combos, Hold-to-Charge weapon skills, and Special Energy (`30 / 35 / 100 SP`) moves.
 - [ ] **Contact Shadows:** Zero colored neon ovals under characters; grounded dark soft-elliptical contact shadows scale accurately with jump altitude `z`.
-- [ ] **5-Layer Portland Parallax:** All 5 layers (far skyline/bridge, gritty textured Burnside storefronts with fire escapes/alleys/condensation windows, weathered wet asphalt with grates/debris/puddles/textured props, passing foreground streetlights/poles/rain sheets, atmospheric mist) are active with zero flat solid-color placeholder rectangles.
-- [ ] **2D Lighting & Reflections:** Neon signs (pink/amber/cyan) cast colored light pools, normal-mapped rim light on passing fighters, and ripple-shimmered reflections clipped inside asphalt puddles.
-- [ ] **Rain & Combat VFX:** 3-speed angled rain streaks + ground splash rings, muzzle flashes + bouncing brass shell casings, golden rune arcs on Gungnir's Rail-Shot, jagged ice/lightning VFX on Ant's kit, arcade hit-sparks, and 3–4 frame localized hit-stop on heavy impacts.
-- [ ] **HUD & Safe Areas:** High-res pixel portraits preserved; styled segmented health (with damage trail) and glowing overdrive meters; zero edge clipping on mobile landscape viewports; dynamic non-obstructing `"GO! >>>"` indicator with audio cue.
-- [ ] **Mobile Performance Guardrails:** Locked 60 Hz combat physics with interpolated rendering running smoothly at 60–120 FPS on modern iOS/Android using packed atlases, pre-allocated VFX pools, and baked normal maps (`< 12 ms` combined frame budget, zero GC stutter).
+- [ ] **5-Layer Portland Parallax:** All 5 layers (far skyline/bridge, gritty textured Burnside storefronts with fire escapes/alleys/condensation windows, weathered wet asphalt with grates/debris/puddles/textured props, passing foreground streetlights/poles/rain sheets, atmospheric mist & storm lightning) are active with zero flat placeholder rectangles.
+- [ ] **PC-Class 2D Lighting & Reflections:** Neon signs (pink/amber/cyan) cast colored light pools, rim-light passing fighters, and reflect BOTH neon signs AND live actors/beams inside ripple-shimmered asphalt puddles.
+- [ ] **Rain & Combat VFX:** 3-speed angled rain (`420` streaks) + dense ground splash rings, muzzle flashes + persistent bouncing brass shell casings, golden rune arcs on Gungnir's Rail-Shot, jagged ice/lightning VFX on El Monstro's kit, arcade hit-sparks, and 3–4 frame localized hit-stop on heavy impacts.
+- [ ] **Desktop HUD & Controls:** High-res pixel portraits preserved; styled segmented Health (damage trail) and `SP` meters; zero mobile touch clutter; crisp Keyboard + Dual Gamepad/Fightstick controls; dynamic `"GO! >>>"` cue with audio chime.
+- [ ] **PC Browser Performance Guardrails:** Locked 60 Hz combat physics with interpolated rendering running smoothly at 60–144+ FPS on desktop browsers using packed atlases and zero-GC pre-allocated VFX pools (`2048` particles, `220` splashes, `160` shells, `64` decals).

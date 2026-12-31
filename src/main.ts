@@ -14,23 +14,7 @@ function bootstrap(): void {
   const sound = new SoundEngine();
   const game = new BadScandisGame(ctx, input, sound);
 
-  // Bind mobile landscape virtual touch deck
-  const touchOverlay = document.getElementById('touch-controls');
-  const dpadZone = document.getElementById('dpad-zone');
-  const dpadKnob = document.getElementById('dpad-knob');
-  const actionBtns = document.querySelectorAll<HTMLElement>('[data-action]');
-  input.bindTouchControls(dpadZone, dpadKnob, actionBtns);
-
-  let touchMode: 'auto' | 'on' | 'off' = 'auto';
-  const applyTouchVisibility = () => {
-    if (!touchOverlay) return;
-    const show =
-      touchMode === 'on' || (touchMode === 'auto' && input.touchAutoDetected);
-    touchOverlay.classList.toggle('hidden', !show);
-  };
-  applyTouchVisibility();
-
-  // Top bar arcade chrome controls
+  // Desktop arcade top-bar chrome
   const btnMute = document.getElementById('btn-mute');
   btnMute?.addEventListener('click', () => {
     sound.unlock();
@@ -45,13 +29,6 @@ function bootstrap(): void {
     crtOn = !crtOn;
     crtOverlay?.classList.toggle('off', !crtOn);
     btnCrt.textContent = crtOn ? 'CRT: ON' : 'CRT: OFF';
-  });
-
-  const btnTouch = document.getElementById('btn-touch-toggle');
-  btnTouch?.addEventListener('click', () => {
-    touchMode = touchMode === 'auto' ? 'on' : touchMode === 'on' ? 'off' : 'auto';
-    btnTouch.textContent = `TOUCH: ${touchMode.toUpperCase()}`;
-    applyTouchVisibility();
   });
 
   const helpModal = document.getElementById('controls-modal');
@@ -73,13 +50,7 @@ function bootstrap(): void {
     }
   });
 
-  // Portrait mobile rotate hint
-  const rotateHint = document.getElementById('rotate-hint');
-  if (input.touchAutoDetected && rotateHint) {
-    rotateHint.classList.add('mobile-portrait');
-  }
-
-  // Direct mouse/touch menu click support (640x360 logical coordinates)
+  // Direct mouse menu click support (640x360 logical coordinates)
   canvas.addEventListener('pointerdown', (e) => {
     const rect = canvas.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return;
@@ -88,13 +59,27 @@ function bootstrap(): void {
     game.handleCanvasPointer(lx, ly);
   });
 
-  // Expose debug handle for playtesting / custom sprite-sheet hot-swapping
+  // Live desktop render FPS readout
+  const fpsEl = document.getElementById('fps-readout');
+  let frames = 0;
+  let lastFpsSample = performance.now();
+
   (window as unknown as { __BAD_SCANDIS__: BadScandisGame }).__BAD_SCANDIS__ = game;
 
-  // Start locked 60 Hz fixed-timestep loop with interpolated 60-120 Hz rendering!
+  // Locked 60 Hz deterministic combat physics + interpolated 60-240 Hz PC rendering!
   const loop = new FixedLoop(
     () => game.fixedUpdate(),
-    (alpha) => game.render(alpha)
+    (alpha) => {
+      game.render(alpha);
+      frames++;
+      const now = performance.now();
+      if (now - lastFpsSample >= 500) {
+        const fps = Math.round((frames * 1000) / (now - lastFpsSample));
+        if (fpsEl) fpsEl.textContent = `${fps} FPS`;
+        frames = 0;
+        lastFpsSample = now;
+      }
+    }
   );
   loop.start();
 }

@@ -50,11 +50,11 @@ export const HITSTOP = {
   KO: 8,
 } as const;
 
-// Pre-allocated zero-GC pool capacities
+// Pre-allocated zero-GC desktop VFX pool capacities (4x PC headroom)
 export const POOL_CAPS = {
-  PARTICLES: 512,
-  SPLASHES: 96,
-  SHELLS: 64,
-  DECALS: 24,
-  TEXTS: 32,
+  PARTICLES: 2048,
+  SPLASHES: 220,
+  SHELLS: 160,
+  DECALS: 64,
+  TEXTS: 48,
 } as const;

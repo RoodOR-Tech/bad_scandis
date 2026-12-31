@@ -33,16 +33,16 @@ export class PortlandRenderer {
   private asphaltTile: HTMLCanvasElement | null = null;
 
   constructor() {
-    // 3-strata angled parallax rain pool (70 far / 120 mid / 50 near = 240 pre-allocated)
-    const counts: [number, number, number] = [70, 120, 50];
+    // PC 3-strata angled parallax rain pool (130 far / 200 mid / 90 near = 420 streaks!)
+    const counts: [number, number, number] = [130, 200, 90];
     counts.forEach((cnt, tierIdx) => {
       const tier = tierIdx as 0 | 1 | 2;
       for (let i = 0; i < cnt; i++) {
         this.rain.push({
           x: Math.random() * SCREEN_W,
           y: Math.random() * SCREEN_H,
-          speed: tier === 0 ? 3.8 + Math.random() * 1.4 : tier === 1 ? 6.2 + Math.random() * 2.2 : 9.4 + Math.random() * 2.6,
-          len: tier === 0 ? 6 : tier === 1 ? 11 : 18,
+          speed: tier === 0 ? 3.8 + Math.random() * 1.4 : tier === 1 ? 6.4 + Math.random() * 2.2 : 9.8 + Math.random() * 2.8,
+          len: tier === 0 ? 6 : tier === 1 ? 12 : 20,
           tier,
         });
       }
@@ -158,7 +158,8 @@ export class PortlandRenderer {
     ctx: CanvasRenderingContext2D,
     cameraX: number,
     tick: number,
-    lights: LightSource[]
+    lights: LightSource[],
+    stormFlash = 0
   ): void {
     // === LAYER 1: FAR SKY, CLOUDS, MT. HOOD, SKYLINE & ST. JOHNS BRIDGE (0.15x) ===
     const sky = ctx.createLinearGradient(0, 0, 0, 198);
@@ -167,6 +168,25 @@ export class PortlandRenderer {
     sky.addColorStop(1, '#233154');
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, SCREEN_W, 206);
+
+    // PC Storm Lightning Flash illuminating the Portland sky & Mt. Hood!
+    if (stormFlash > 0.02) {
+      ctx.save();
+      ctx.fillStyle = `rgba(175, 222, 255, ${(stormFlash * 0.42).toFixed(2)})`;
+      ctx.fillRect(0, 0, SCREEN_W, 198);
+      if (stormFlash > 0.45) {
+        const bx = 180 + ((tick * 73) % 300);
+        ctx.strokeStyle = `rgba(235, 248, 255, ${Math.min(1, stormFlash).toFixed(2)})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(bx, 0);
+        ctx.lineTo(bx - 12, 34);
+        ctx.lineTo(bx + 8, 62);
+        ctx.lineTo(bx - 14, 108);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
 
     // Drifting storm clouds
     ctx.fillStyle = 'rgba(130, 165, 220, 0.08)';
@@ -694,6 +714,54 @@ export class PortlandRenderer {
     ctx.fillRect(0, LANE_MAX_Y + 10, SCREEN_W, SCREEN_H - (LANE_MAX_Y + 10));
   }
 
+  /**
+   * PC-Class Real-Time Wet Puddle Reflection Pass for live heroes & enemies!
+   * Clips strictly to organic asphalt puddles and draws vertically mirrored, ripple-shimmered actor reflections.
+   */
+  public drawActorPuddleReflections(
+    ctx: CanvasRenderingContext2D,
+    cameraX: number,
+    actors: Array<{ x: number; y: number; z: number; color: string; accent: string; width: number; height: number }>,
+    tick: number
+  ): void {
+    for (const p of this.puddles) {
+      const psx = Math.round(p.wx - cameraX);
+      if (psx + p.rx < -20 || psx - p.rx > SCREEN_W + 20) continue;
+
+      // Fast reject if no actor is near this puddle
+      let hasNear = false;
+      for (const a of actors) {
+        if (Math.abs(a.x - p.wx) < p.rx + 28 && Math.abs(a.y - p.y) < p.ry + 42) {
+          hasNear = true;
+          break;
+        }
+      }
+      if (!hasNear) continue;
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.ellipse(psx, p.y, p.rx, p.ry, 0, 0, Math.PI * 2);
+      ctx.ellipse(psx + p.rx * 0.45, p.y + 3, p.rx * 0.55, p.ry * 0.72, 0.15, 0, Math.PI * 2);
+      ctx.clip();
+
+      for (const a of actors) {
+        if (Math.abs(a.x - p.wx) > p.rx + 28 || Math.abs(a.y - p.y) > p.ry + 42) continue;
+        const ax = Math.round(a.x - cameraX);
+        const topY = Math.round(a.y + a.z * 0.35);
+        const strips = 6;
+        const refH = Math.round(a.height * 0.42);
+        for (let s = 0; s < strips; s++) {
+          const sy = topY + Math.round((s / strips) * refH);
+          const ripple = Math.sin(sy * 0.8 + tick * 0.28 + s) * 3;
+          ctx.globalAlpha = 0.26 * (1 - s / strips);
+          ctx.fillStyle = s < 3 ? a.color : a.accent;
+          ctx.fillRect(Math.round(ax - a.width / 2 + ripple), sy, a.width, 3);
+        }
+      }
+      ctx.restore();
+    }
+  }
+
   public drawSplashRings(
     ctx: CanvasRenderingContext2D,
     splashes: SplashRing[],
@@ -716,7 +784,7 @@ export class PortlandRenderer {
   }
 
   /**
-   * Layer 4 (1.30x foreground passing occluders) + Layer 5 (2D neon lighting glow & 3-speed parallax rain).
+   * Layer 4 (1.30x foreground passing occluders) + Layer 5 (32-light PC 2D lighting & 420-streak rain).
    */
   public drawForegroundAndLighting(
     ctx: CanvasRenderingContext2D,
@@ -724,10 +792,10 @@ export class PortlandRenderer {
     lights: LightSource[],
     showForegroundPoles = true
   ): void {
-    // Additive 2D light pool pass
+    // Additive 2D light pool pass (32 simultaneous desktop lights!)
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
-    const maxLights = Math.min(16, lights.length);
+    const maxLights = Math.min(32, lights.length);
     for (let i = 0; i < maxLights; i++) {
       const light = lights[i];
       const sx = light.screenSpace ? light.x : light.x - cameraX;
