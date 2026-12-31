@@ -303,4 +303,43 @@ describe("Bad Scandi's v0.2 Hand-to-Hand, Charge & Special Energy Combat", () =>
     expect(spawned).toContain('hygge_assassin');
     expect(spawned).toContain('minimalist_thug');
   });
+
+  it('Altered Beast Tier 4 evolution adds +60 Max HP and faster SP regen than Tier 3', () => {
+    const hero1 = createHero(0, 'odin', false, 160, 260, 1);
+    const hero3 = createHero(0, 'odin', false, 160, 260, 3);
+    const hero4 = createHero(0, 'odin', false, 160, 260, 1);
+    const { cb } = makeHarness();
+
+    applyEvolutionTier(hero4, 4);
+    expect(hero4.evolutionTier).toBe(4);
+    expect(hero4.maxHp).toBe(hero1.maxHp + 60);
+    expect(hero4.powerUpAnimFrames).toBeGreaterThan(0);
+
+    hero3.overdrive = 0;
+    hero4.overdrive = 0;
+    updateHero(hero3, idleInput(), [], [], 0, 24, 616, cb);
+    updateHero(hero4, idleInput(), [], [], 0, 24, 616, cb);
+    expect(hero4.overdrive).toBeGreaterThan(hero3.overdrive);
+  });
+
+  it('Stage 4 Germany spawns shielded Pretzel Knights and triggers Mecha-Klaus Phase 2 Overdrive', () => {
+    const hero = createHero(0, 'ant', false, 180, 260, 4);
+    const knight = createEnemy('pretzel_knight', 420, 260);
+    expect(knight.shieldHp).toBeGreaterThan(0);
+
+    const klaus = createEnemy('mecha_klaus', 460, 260);
+    klaus.hp = Math.floor(klaus.maxHp * 0.45);
+    const spawned: string[] = [];
+    updateEnemy(klaus, [hero], 0, 640, {
+      damageHero: () => {},
+      spawnProjectile: () => {},
+      spawnEnemy: (kind) => spawned.push(kind),
+      spawnParticles: () => {},
+      spawnText: () => {},
+      playSound: () => {},
+    });
+    expect(klaus.phase).toBe(2);
+    expect(spawned).toContain('techno_raver');
+    expect(spawned).toContain('bavarian_bouncer');
+  });
 });

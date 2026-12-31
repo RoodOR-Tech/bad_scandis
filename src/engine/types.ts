@@ -8,6 +8,7 @@ export type GamePhase =
   | 'stage1'
   | 'stage2'
   | 'stage3'
+  | 'stage4'
   | 'ebike_joust'
   | 'stage_clear'
   | 'game_over';
@@ -127,7 +128,11 @@ export type EnemyKind =
   | 'hygge_assassin'
   | 'viking_cosplayer'
   | 'minimalist_thug'
-  | 'baron_flatpack';
+  | 'baron_flatpack'
+  | 'bavarian_bouncer'
+  | 'techno_raver'
+  | 'pretzel_knight'
+  | 'mecha_klaus';
 
 export type EnemyState =
   | 'spawn'
@@ -189,6 +194,7 @@ export type ProjectileKind =
   | 'cryo_shard'
   | 'pizza_disc'
   | 'flatpack_bolt'
+  | 'klaus_keg'
   | 'ebike_bolt'
   | 'drone_laser';
 
@@ -232,7 +238,14 @@ export interface DestructibleProp {
   loot: PickupKind | 'explosion' | null;
 }
 
-export type PickupKind = 'tallboy' | 'crowler' | 'growler' | 'pink_donut' | 'bec_roll' | 'polser';
+export type PickupKind =
+  | 'tallboy'
+  | 'crowler'
+  | 'growler'
+  | 'pink_donut'
+  | 'bec_roll'
+  | 'polser'
+  | 'pretzel';
 
 export interface PickupItem {
   id: string;

@@ -440,32 +440,33 @@ export class ActorRenderer {
       lights.push({ x: wx, y: sy - 24, radius: 140, color: '#6cf0ff', intensity: 0.54 * (1 - prog) });
     }
 
-    // === ALTERED BEAST TIER 2+ RUNIC AWAKENING & TIER 3+ STORM-FORGED AURA! ===
+    // === ALTERED BEAST TIER 2+ RUNIC AWAKENING, TIER 3 STORM-FORGED & TIER 4 VALKYRIE WARLORD AURA! ===
     if (hero.evolutionTier >= 2) {
+      const isTier4 = hero.evolutionTier >= 4;
       const isTier3 = hero.evolutionTier >= 3;
-      const auraCol = isOdin ? '#ffe066' : '#5ce1e6';
-      const sparkCount = isTier3 ? 10 : 6;
+      const auraCol = isOdin ? '#ffe066' : isTier4 ? '#d894ff' : '#5ce1e6';
+      const sparkCount = isTier4 ? 14 : isTier3 ? 10 : 6;
       ctx.save();
       // Rising crackling Altered Beast Norse energy sparks around evolved silhouette (strictly no foot ring!)
       for (let sp = 0; sp < sparkCount; sp++) {
-        const ang = tick * (isTier3 ? 0.18 : 0.14) + sp * ((Math.PI * 2) / sparkCount);
-        const rise = (tick * (isTier3 ? 2.4 : 1.9) + sp * 11) % 94;
-        const px = Math.round(sx + Math.cos(ang) * (19 + (sp % 3) * 5));
+        const ang = tick * (isTier4 ? 0.21 : isTier3 ? 0.18 : 0.14) + sp * ((Math.PI * 2) / sparkCount);
+        const rise = (tick * (isTier4 ? 2.8 : isTier3 ? 2.4 : 1.9) + sp * 9) % 98;
+        const px = Math.round(sx + Math.cos(ang) * (20 + (sp % 3) * 5));
         const py = Math.round(sy - 10 - rise);
-        ctx.globalAlpha = (1 - rise / 94) * (isTier3 ? 0.92 : 0.8);
-        ctx.fillStyle = sp % 3 === 0 ? '#ffffff' : auraCol;
-        ctx.fillRect(px - 1, py - 2, isTier3 && sp % 2 === 0 ? 3 : 2, isTier3 ? 6 : 5);
+        ctx.globalAlpha = (1 - rise / 98) * (isTier4 ? 0.96 : isTier3 ? 0.92 : 0.8);
+        ctx.fillStyle = sp % 3 === 0 ? '#ffffff' : isTier4 && sp % 4 === 1 ? '#5ce1e6' : auraCol;
+        ctx.fillRect(px - 1, py - 2, isTier3 && sp % 2 === 0 ? 3 : 2, isTier4 ? 7 : isTier3 ? 6 : 5);
       }
       ctx.restore();
       lights.push({
         x: wx,
         y: sy - 46,
-        radius: isTier3 ? 88 : 66,
+        radius: isTier4 ? 104 : isTier3 ? 88 : 66,
         color: auraCol,
-        intensity: isTier3 ? 0.36 : 0.28,
+        intensity: isTier4 ? 0.42 : isTier3 ? 0.36 : 0.28,
       });
 
-      // Tier 3+ Storm-Forged Einherjar kinetic afterimage ghost during dashes, specials, and finishers!
+      // Tier 3+ kinetic afterimage ghost (and Tier 4+ twin afterimages!) during dashes, specials, and finishers!
       const isBurstAction =
         hero.action === 'dash' ||
         hero.action === 'attack4' ||
@@ -474,8 +475,14 @@ export class ActorRenderer {
         hero.action === 'def_special' ||
         hero.action === 'overdrive';
       if (isTier3 && isBurstAction) {
+        if (isTier4) {
+          ctx.save();
+          ctx.globalAlpha = 0.18;
+          this.sprites.drawHeroAtlas(ctx, hero, sx - hero.facing * 22, sy, tick - 4, false);
+          ctx.restore();
+        }
         ctx.save();
-        ctx.globalAlpha = 0.28;
+        ctx.globalAlpha = isTier4 ? 0.34 : 0.28;
         this.sprites.drawHeroAtlas(ctx, hero, sx - hero.facing * 12, sy, tick - 2, false);
         ctx.restore();
       }
@@ -1206,6 +1213,54 @@ export class ActorRenderer {
         ctx.stroke();
       }
 
+      // STAGE 4 BOSS: MECHA-KLAUS Diesel-Rocket Furnace Aura & Telegraph Ring!
+      if (enemy.kind === 'mecha_klaus') {
+        const isP2 = enemy.phase === 2;
+        const glow = isP2 ? '#ff3b30' : '#ff9f1c';
+        if (isP2 && enemy.state !== 'dead') {
+          ctx.strokeStyle = '#ff595e';
+          ctx.lineWidth = 3;
+          ctx.globalAlpha = 0.58 + Math.sin(tick * 0.45) * 0.25;
+          ctx.beginPath();
+          ctx.ellipse(0, -60, 62, 56, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        if (enemy.state === 'windup' || enemy.state === 'special') {
+          ctx.strokeStyle = '#ffe066';
+          ctx.lineWidth = 3;
+          ctx.globalAlpha = 0.9;
+          ctx.beginPath();
+          ctx.arc(0, -60, 56 + Math.sin(tick * 0.5) * 6, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        lights.push({
+          x: ix,
+          y: sy - 58,
+          radius: isP2 ? 190 : 145,
+          color: glow,
+          intensity: isP2 ? 0.62 : 0.4,
+        });
+      }
+
+      // Pretzel Knight armored golden pretzel-shield sheen
+      if (enemy.kind === 'pretzel_knight' && enemy.shieldHp > 0 && enemy.state !== 'knockdown' && enemy.state !== 'dead') {
+        ctx.strokeStyle = 'rgba(255, 209, 102, 0.72)';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.arc(19, -50, 19, -0.95, 0.95);
+        ctx.stroke();
+      }
+
+      // Berlin Techno Raver UV neon baton cross-smear!
+      if (enemy.kind === 'techno_raver' && enemy.state === 'attack') {
+        ctx.strokeStyle = '#4cc9f0';
+        ctx.lineWidth = 3.5;
+        ctx.globalAlpha = 0.88;
+        ctx.beginPath();
+        ctx.arc(14, -48, 28, -1.05, 0.95);
+        ctx.stroke();
+      }
+
       // Boardwalk Dive-Bomb Seagull swoop speed streaks
       if (enemy.kind === 'dive_seagull' && enemy.state === 'charge') {
         ctx.strokeStyle = 'rgba(255, 240, 200, 0.72)';
@@ -1766,6 +1821,26 @@ export class ActorRenderer {
       ctx.fillRect(-10, -11, 4, 2);
       ctx.fillRect(-3, -9, 5, 2);
       ctx.fillRect(5, -11, 5, 2);
+    } else if (item.kind === 'pretzel') {
+      // Giant Salted Golden Bavarian Oktoberfest Pretzel!
+      ctx.strokeStyle = '#090c14';
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.arc(-5, -11, 6, 0, Math.PI * 2);
+      ctx.arc(5, -11, 6, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = '#d9822b';
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.arc(-5, -11, 6, 0, Math.PI * 2);
+      ctx.arc(5, -11, 6, 0, Math.PI * 2);
+      ctx.stroke();
+      // Coarse white pretzel salt flecks!
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(-8, -15, 2, 2);
+      ctx.fillRect(4, -16, 2, 2);
+      ctx.fillRect(-1, -10, 2, 2);
+      ctx.fillRect(7, -8, 2, 2);
     }
 
     ctx.restore();
@@ -1781,7 +1856,9 @@ export class ActorRenderer {
             ? '#ffae42'
             : item.kind === 'polser'
               ? '#ff595e'
-              : '#f5c242',
+              : item.kind === 'pretzel'
+                ? '#ffd166'
+                : '#f5c242',
       intensity: 0.28,
     });
   }
@@ -1967,6 +2044,24 @@ export class ActorRenderer {
       ctx.fillStyle = '#144b99';
       ctx.fillRect(-3, -3, 6, 6);
       lights.push({ x: ix, y: sy, radius: 56, color: '#4cc9f0', intensity: 0.5, reflectInPuddles: true });
+    } else if (proj.kind === 'klaus_keg') {
+      // Mecha-Klaus's blazing pressurized copper-and-iron Oktoberfest rocket keg!
+      ctx.strokeStyle = 'rgba(255, 159, 28, 0.72)';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, 19, 0, Math.PI * 1.5);
+      ctx.stroke();
+      ctx.rotate((proj.spinAngle ?? 0) + tick * 0.44);
+      ctx.fillStyle = '#090c14';
+      ctx.fillRect(-13, -15, 26, 30);
+      ctx.fillStyle = '#c96f32';
+      ctx.fillRect(-11, -13, 22, 26);
+      ctx.fillStyle = '#ffd100';
+      ctx.fillRect(-13, -9, 26, 4);
+      ctx.fillRect(-13, 5, 26, 4);
+      ctx.fillStyle = '#ff3b30';
+      ctx.fillRect(-4, -3, 8, 6);
+      lights.push({ x: ix, y: sy, radius: 64, color: '#ff9f1c', intensity: 0.52, reflectInPuddles: true });
     } else if (proj.kind === 'drone_laser') {
       ctx.fillStyle = '#ff4d6d';
       ctx.fillRect(-11, -3, 22, 6);
