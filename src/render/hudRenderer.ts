@@ -464,7 +464,7 @@ export class HudRenderer {
         id: 'odin',
         x: 24,
         title: "ODIN'S MARKSMAN",
-        sub: '6\'0" 200 LB • TACTICAL STRIKER',
+        sub: 'TACTICAL STRIKER • DUAL BLASTERS',
         color: '#f5c242',
         moves: [
           'ATK (J): Jab -> Cross -> Kick -> Roundhouse',
@@ -478,7 +478,7 @@ export class HudRenderer {
         id: 'ant',
         x: 332,
         title: 'EL MONSTRO',
-        sub: '5\'10" 200 LB • HEAVY BRAWLER',
+        sub: 'HEAVY BRAWLER • WAR-AXE GUITAR',
         color: '#5ce1e6',
         moves: [
           'ATK (J): Jab -> Hook -> Boot -> Hammerfist',
