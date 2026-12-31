@@ -342,4 +342,43 @@ describe("Bad Scandi's v0.2 Hand-to-Hand, Charge & Special Energy Combat", () =>
     expect(spawned).toContain('techno_raver');
     expect(spawned).toContain('bavarian_bouncer');
   });
+
+  it('Altered Beast Tier 5 Full Asgardian Ascension adds +80 Max HP and faster SP regen than Tier 4', () => {
+    const hero1 = createHero(0, 'odin', false, 160, 260, 1);
+    const hero4 = createHero(0, 'odin', false, 160, 260, 4);
+    const hero5 = createHero(0, 'odin', false, 160, 260, 1);
+    const { cb } = makeHarness();
+
+    applyEvolutionTier(hero5, 5);
+    expect(hero5.evolutionTier).toBe(5);
+    expect(hero5.maxHp).toBe(hero1.maxHp + 80);
+    expect(hero5.powerUpAnimFrames).toBeGreaterThan(0);
+
+    hero4.overdrive = 0;
+    hero5.overdrive = 0;
+    updateHero(hero4, idleInput(), [], [], 0, 24, 616, cb);
+    updateHero(hero5, idleInput(), [], [], 0, 24, 616, cb);
+    expect(hero5.overdrive).toBeGreaterThan(hero4.overdrive);
+  });
+
+  it('Stage 5 Barcelona spawns shielded Mosaic Golems and triggers El Jefe Supremo Phase 2 Ascension Overdrive', () => {
+    const hero = createHero(0, 'ant', false, 180, 260, 5);
+    const golem = createEnemy('mosaic_golem', 420, 260);
+    expect(golem.shieldHp).toBeGreaterThan(0);
+
+    const boss = createEnemy('mastermind_boss', 460, 260);
+    boss.hp = Math.floor(boss.maxHp * 0.45);
+    const spawned: string[] = [];
+    updateEnemy(boss, [hero], 0, 640, {
+      damageHero: () => {},
+      spawnProjectile: () => {},
+      spawnEnemy: (kind) => spawned.push(kind),
+      spawnParticles: () => {},
+      spawnText: () => {},
+      playSound: () => {},
+    });
+    expect(boss.phase).toBe(2);
+    expect(spawned).toContain('flamenco_duelist');
+    expect(spawned).toContain('mosaic_golem');
+  });
 });

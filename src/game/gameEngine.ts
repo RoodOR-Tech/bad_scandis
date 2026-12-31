@@ -29,6 +29,7 @@ import {
   ScooterHazard,
 } from '../engine/types';
 import { ActorRenderer } from '../render/actorRenderer';
+import { BarcelonaRenderer } from '../render/barcelonaRenderer';
 import { DenmarkRenderer } from '../render/denmarkRenderer';
 import { GermanyRenderer } from '../render/germanyRenderer';
 import { HudRenderer } from '../render/hudRenderer';
@@ -54,6 +55,7 @@ import { createStage1Locks, createStage1Props } from './stage1Data';
 import { createStage2Locks, createStage2Props } from './stage2Data';
 import { createStage3Locks, createStage3Props } from './stage3Data';
 import { createStage4Locks, createStage4Props } from './stage4Data';
+import { createStage5Locks, createStage5Props } from './stage5Data';
 
 export class BadScandisGame {
   public readonly sprites = new SpriteSheetRegistry();
@@ -62,6 +64,7 @@ export class BadScandisGame {
   private readonly longIsland = new LongIslandRenderer();
   private readonly denmark = new DenmarkRenderer();
   private readonly germany = new GermanyRenderer();
+  private readonly barcelona = new BarcelonaRenderer();
   private readonly actors = new ActorRenderer(this.sprites);
   private readonly hud = new HudRenderer();
 
@@ -70,8 +73,8 @@ export class BadScandisGame {
   public tick = 0;
 
   private titleIndex = 0;
-  private selectedStartStage: 1 | 2 | 3 | 4 = 1;
-  private lastClearedStage: 1 | 2 | 3 | 4 = 1;
+  private selectedStartStage: 1 | 2 | 3 | 4 | 5 = 1;
+  private lastClearedStage: 1 | 2 | 3 | 4 | 5 = 1;
   private selectedHero: HeroId = 'odin';
   private playMode: PlayMode = '1p_duo';
   private menuNavCooldown = 0;
@@ -371,6 +374,78 @@ export class BadScandisGame {
     this.sound.playOverdrive();
   }
 
+  /**
+   * Stage 5: Barcelona, Spain — "The Final Tapas" (World Tour Grand Finale!)
+   * Evolves both heroes to Altered Beast Tier 5 ("FULL ASGARDIAN ASCENSION": +60% DMG, +80 Max HP, White-Platinum/Solar-Gold & Thor Storm-God Titan sprites, Valkyrie wing-arcs & triple afterimages!)
+   */
+  public startStage5(carryHeroes = false): void {
+    this.phase = 'stage5';
+    this.paused = false;
+    this.cameraX = 0;
+    this.prevCameraX = 0;
+    this.globalHitStopFrames = 0;
+    this.shakeFrames = 0;
+    this.enemies = [];
+    this.projectiles = [];
+    this.pickups = [];
+    this.scooters = [];
+    this.vfx.clear();
+    this.locks = createStage5Locks();
+    this.props = createStage5Props();
+    this.stageClearDelay = 0;
+    this.goArrowWasShown = false;
+    this.stormFlash = 0;
+
+    if (carryHeroes && this.heroes.length > 0) {
+      this.heroes.forEach((h, idx) => {
+        h.x = idx === 0 ? 162 : 108;
+        h.y = idx === 0 ? 256 : 298;
+        h.z = 0;
+        h.prevX = h.x;
+        h.prevY = h.y;
+        h.prevZ = 0;
+        h.facing = 1;
+        h.action = 'idle';
+        h.lives = Math.max(h.lives, 2);
+        applyEvolutionTier(h, 5);
+      });
+    } else {
+      const p2Hero: HeroId = this.selectedHero === 'odin' ? 'ant' : 'odin';
+      this.input.setTwoPlayerKeyboard(this.playMode === '2p_local');
+      if (this.playMode === '1p_solo') {
+        this.heroes = [createHero(0, this.selectedHero, false, 150, 274, 5)];
+      } else if (this.playMode === '1p_duo') {
+        this.heroes = [
+          createHero(0, this.selectedHero, false, 162, 256, 5),
+          createHero(1, p2Hero, true, 108, 298, 5),
+        ];
+      } else {
+        this.heroes = [
+          createHero(0, this.selectedHero, false, 162, 256, 5),
+          createHero(1, p2Hero, false, 108, 298, 5),
+        ];
+      }
+      this.heroes.forEach((h) => applyEvolutionTier(h, 5));
+    }
+
+    // Altered Beast Tier 5 "FULL ASGARDIAN ASCENSION!" radiant starburst!
+    for (const h of this.heroes) {
+      const col = h.heroId === 'odin' ? '#fff3a8' : '#7ef9ff';
+      this.vfx.spawnParticles(h.x, h.y, 54, col, 36, 6.2, true, 'lightning');
+      this.vfx.spawnText(h.x, h.y, 118, 'POWER UP! LV5 ASGARDIAN ASCENSION!', col, 1.22);
+    }
+
+    // Immediate Las Ramblas opening encounter: Flamenco Duelist + Tapas Chef!
+    this.enemies.push(createEnemy('flamenco_duelist', 465, 254));
+    this.enemies.push(createEnemy('tapas_chef', 555, 298));
+
+    this.bannerText = 'STAGE 5: BARCELONA — FULL ASGARDIAN ASCENSION!';
+    this.bannerTimer = 200;
+    this.sound.setRainAmbience(false);
+    this.sound.playTheme('portland');
+    this.sound.playOverdrive();
+  }
+
   public startEBikeJoust(): void {
     this.phase = 'ebike_joust';
     this.paused = false;
@@ -384,32 +459,38 @@ export class BadScandisGame {
   public handleCanvasPointer(lx: number, ly: number): void {
     this.sound.unlock();
     if (this.phase === 'title') {
-      if (ly >= 158 && ly < 184) {
+      if (ly >= 150 && ly < 174) {
         this.titleIndex = 0;
         this.selectedStartStage = 1;
         this.sound.playMenuBlip(true);
         this.phase = 'select';
         this.menuNavCooldown = 10;
-      } else if (ly >= 184 && ly < 210) {
+      } else if (ly >= 174 && ly < 198) {
         this.titleIndex = 1;
         this.selectedStartStage = 2;
         this.sound.playMenuBlip(true);
         this.phase = 'select';
         this.menuNavCooldown = 10;
-      } else if (ly >= 210 && ly < 236) {
+      } else if (ly >= 198 && ly < 222) {
         this.titleIndex = 2;
         this.selectedStartStage = 3;
         this.sound.playMenuBlip(true);
         this.phase = 'select';
         this.menuNavCooldown = 10;
-      } else if (ly >= 236 && ly < 262) {
+      } else if (ly >= 222 && ly < 246) {
         this.titleIndex = 3;
         this.selectedStartStage = 4;
         this.sound.playMenuBlip(true);
         this.phase = 'select';
         this.menuNavCooldown = 10;
-      } else if (ly >= 262 && ly <= 296) {
+      } else if (ly >= 246 && ly < 270) {
         this.titleIndex = 4;
+        this.selectedStartStage = 5;
+        this.sound.playMenuBlip(true);
+        this.phase = 'select';
+        this.menuNavCooldown = 10;
+      } else if (ly >= 270 && ly <= 300) {
+        this.titleIndex = 5;
         this.sound.playMenuBlip(true);
         this.startEBikeJoust();
       }
@@ -442,7 +523,8 @@ export class BadScandisGame {
       }
       if (ly > 312) {
         this.sound.playMenuBlip(true);
-        if (this.selectedStartStage === 4) this.startStage4(false);
+        if (this.selectedStartStage === 5) this.startStage5(false);
+        else if (this.selectedStartStage === 4) this.startStage4(false);
         else if (this.selectedStartStage === 3) this.startStage3(false);
         else if (this.selectedStartStage === 2) this.startStage2(false);
         else this.startStage1();
@@ -470,11 +552,11 @@ export class BadScandisGame {
     if (this.phase === 'title') {
       this.sound.playTheme('title');
       if (p1.upPressed || (this.menuNavCooldown === 0 && p1.moveY < -0.5)) {
-        this.titleIndex = (this.titleIndex + 4) % 5;
+        this.titleIndex = (this.titleIndex + 5) % 6;
         this.menuNavCooldown = 14;
         this.sound.playMenuBlip(false);
       } else if (p1.downPressed || (this.menuNavCooldown === 0 && p1.moveY > 0.5)) {
-        this.titleIndex = (this.titleIndex + 1) % 5;
+        this.titleIndex = (this.titleIndex + 1) % 6;
         this.menuNavCooldown = 14;
         this.sound.playMenuBlip(false);
       }
@@ -494,6 +576,10 @@ export class BadScandisGame {
           this.menuNavCooldown = 10;
         } else if (this.titleIndex === 3) {
           this.selectedStartStage = 4;
+          this.phase = 'select';
+          this.menuNavCooldown = 10;
+        } else if (this.titleIndex === 4) {
+          this.selectedStartStage = 5;
           this.phase = 'select';
           this.menuNavCooldown = 10;
         } else {
@@ -523,7 +609,8 @@ export class BadScandisGame {
       }
       if (p1.confirmPressed && this.menuNavCooldown === 0) {
         this.sound.playMenuBlip(true);
-        if (this.selectedStartStage === 4) this.startStage4(false);
+        if (this.selectedStartStage === 5) this.startStage5(false);
+        else if (this.selectedStartStage === 4) this.startStage4(false);
         else if (this.selectedStartStage === 3) this.startStage3(false);
         else if (this.selectedStartStage === 2) this.startStage2(false);
         else this.startStage1();
@@ -606,6 +693,7 @@ export class BadScandisGame {
     const isStage2 = this.phase === 'stage2';
     const isStage3 = this.phase === 'stage3';
     const isStage4 = this.phase === 'stage4';
+    const isStage5 = this.phase === 'stage5';
     this.prevCameraX = this.cameraX;
     if (this.bannerTimer > 0) this.bannerTimer--;
 
@@ -644,7 +732,8 @@ export class BadScandisGame {
             lock.id === 'lock_boss' ||
             lock.id === 'lock_boss_tony' ||
             lock.id === 'lock_boss_baron' ||
-            lock.id === 'lock_boss_klaus'
+            lock.id === 'lock_boss_klaus' ||
+            lock.id === 'lock_boss_mastermind'
           ) {
             this.sound.playTheme('boss');
           }
@@ -737,8 +826,14 @@ export class BadScandisGame {
           } else if (activeLock.id === 'lock_boss_klaus') {
             this.lastClearedStage = 4;
             this.stageClearDelay = 120;
-            this.bannerText = 'MECHA-KLAUS SCRAPPED! GERMANY CLEAR!';
+            this.bannerText = 'MECHA-KLAUS SCRAPPED! FINAL STOP: BARCELONA!';
             this.bannerTimer = 120;
+            this.totalStageScore = this.heroes.reduce((sum, h) => sum + h.score, 0);
+          } else if (activeLock.id === 'lock_boss_mastermind') {
+            this.lastClearedStage = 5;
+            this.stageClearDelay = 130;
+            this.bannerText = 'EL JEFE SUPREMO DEFEATED! WORLD TOUR COMPLETE!!';
+            this.bannerTimer = 130;
             this.totalStageScore = this.heroes.reduce((sum, h) => sum + h.score, 0);
           } else {
             this.bannerText = 'AREA CLEAR — PUSH FORWARD!';
@@ -762,12 +857,14 @@ export class BadScandisGame {
     if (this.stageClearDelay > 0) {
       this.stageClearDelay--;
       if (this.stageClearDelay === 0) {
-        if (isStage4) {
+        if (isStage5) {
           this.phase = 'stage_clear';
           this.menuNavCooldown = 30;
           this.sound.playTheme('victory');
+        } else if (isStage4) {
+          // Seamless Altered Beast World Tour Finale: Stage 4 Germany -> Stage 5 Barcelona!
+          this.startStage5(true);
         } else if (isStage3) {
-          // Seamless Altered Beast World Tour progression: Stage 3 Denmark -> Stage 4 Germany!
           this.startStage4(true);
         } else if (isStage2) {
           this.startStage3(true);
@@ -957,6 +1054,12 @@ export class BadScandisGame {
             h.score += 750;
             h.overdrive = Math.min(MAX_OVERDRIVE, h.overdrive + 40);
             this.vfx.spawnText(item.x, item.y, 44, 'BAVARIAN PRETZEL +HP & SP!', '#ffd166', 1.12);
+          } else if (item.kind === 'paella') {
+            const heal = Math.round(h.maxHp * 0.55);
+            h.hp = Math.min(h.maxHp, h.hp + heal);
+            h.score += 1000;
+            h.overdrive = Math.min(MAX_OVERDRIVE, h.overdrive + 50);
+            this.vfx.spawnText(item.x, item.y, 44, 'SEAFOOD PAELLA +HP & SP!', '#ff9f1c', 1.15);
           }
           this.pickups.splice(i, 1);
           break;
@@ -1096,13 +1199,15 @@ export class BadScandisGame {
       this.vfx.spawnText(enemy.x, enemy.y, 94, enemy.isBoss ? 'BOSS K.O.!!' : 'K.O.!', '#ff4d6d', 1.2);
       if (!enemy.isBoss && Math.random() < 0.24) {
         const snack =
-          this.phase === 'stage4'
-            ? 'pretzel'
-            : this.phase === 'stage3'
-              ? 'polser'
-              : this.phase === 'stage2'
-                ? 'bec_roll'
-                : 'pink_donut';
+          this.phase === 'stage5'
+            ? 'paella'
+            : this.phase === 'stage4'
+              ? 'pretzel'
+              : this.phase === 'stage3'
+                ? 'polser'
+                : this.phase === 'stage2'
+                  ? 'bec_roll'
+                  : 'pink_donut';
         this.spawnPickup(Math.random() < 0.55 ? 'tallboy' : snack, enemy.x, enemy.y);
       }
     } else if (launchZ > 0 && (!enemy.isBoss || launchZ > 6.2)) {
@@ -1289,6 +1394,7 @@ export class BadScandisGame {
     const isStage2 = this.phase === 'stage2';
     const isStage3 = this.phase === 'stage3';
     const isStage4 = this.phase === 'stage4';
+    const isStage5 = this.phase === 'stage5';
 
     if (this.phase === 'ebike_joust' && this.ebikeState) {
       renderEBikeJoust(ctx, this.ebikeState, this.projectiles, this.vfx.particles, alpha, this.tick, lights);
@@ -1298,7 +1404,9 @@ export class BadScandisGame {
       renderEBikeHud(ctx, this.ebikeState);
     } else {
       // Layers 1-3: Locale-Specific Sky, Landmarks, Ground Plane & Puddles!
-      if (isStage4) {
+      if (isStage5) {
+        this.barcelona.drawBackground(ctx, renderCamX, this.tick, lights);
+      } else if (isStage4) {
         this.germany.drawBackground(ctx, renderCamX, this.tick, lights);
       } else if (isStage3) {
         this.denmark.drawBackground(ctx, renderCamX, this.tick, lights);
@@ -1346,7 +1454,9 @@ export class BadScandisGame {
             this.sprites.drawEnemyMirroredReflection(rctx, e, sx, gy, gz, this.tick),
         });
       }
-      if (isStage4) {
+      if (isStage5) {
+        this.barcelona.drawActorPuddleReflections(ctx, renderCamX, reflectActors, this.tick);
+      } else if (isStage4) {
         this.germany.drawActorPuddleReflections(ctx, renderCamX, reflectActors, this.tick);
       } else if (isStage3) {
         this.denmark.drawActorPuddleReflections(ctx, renderCamX, reflectActors, this.tick);
@@ -1357,7 +1467,7 @@ export class BadScandisGame {
       }
       // Ground impact craters/decals & Portland raindrop splash rings
       this.actors.drawDecals(ctx, this.vfx.decals, renderCamX);
-      if (!isStage2 && !isStage3 && !isStage4) {
+      if (!isStage2 && !isStage3 && !isStage4 && !isStage5) {
         this.portland.drawSplashRings(ctx, this.vfx.splashes, renderCamX);
       }
 
@@ -1408,7 +1518,9 @@ export class BadScandisGame {
       this.actors.drawParticles(ctx, this.vfx.particles, renderCamX);
 
       // Layers 4-5: Locale-Specific Weather!
-      if (isStage4) {
+      if (isStage5) {
+        this.barcelona.drawForegroundAndWeather(ctx, renderCamX, lights, this.tick);
+      } else if (isStage4) {
         this.germany.drawForegroundAndWeather(ctx, renderCamX, lights, this.tick);
       } else if (isStage3) {
         this.denmark.drawForegroundAndWeather(ctx, renderCamX, lights, this.tick);
@@ -1422,37 +1534,45 @@ export class BadScandisGame {
       ctx.restore();
 
       // Unshaken Safe-Area Arcade HUD!
-      const zoneLabel = isStage4
+      const zoneLabel = isStage5
         ? this.cameraX < 1100
-          ? 'MUNICH MARIENPLATZ'
+          ? 'LAS RAMBLAS'
           : this.cameraX < 2200
-            ? 'AUTOBAHN A9'
+            ? 'BARRI GOTIC & BEACH'
             : this.cameraX < 3300
-              ? 'BERLIN TECHNO DISTRICT'
-              : 'IRON BREWERY FOUNDRY'
-        : isStage3
+              ? 'PARK GUELL'
+              : 'SAGRADA PENTHOUSE'
+        : isStage4
           ? this.cameraX < 1100
-            ? 'NYHAVN CANAL'
+            ? 'MUNICH MARIENPLATZ'
             : this.cameraX < 2200
-              ? 'FLATPACK HAUS'
+              ? 'AUTOBAHN A9'
               : this.cameraX < 3300
-                ? 'TIVOLI GARDENS'
-                : 'ASSEMBLY DOCK'
-          : isStage2
+                ? 'BERLIN TECHNO DISTRICT'
+                : 'IRON BREWERY FOUNDRY'
+          : isStage3
             ? this.cameraX < 1100
-              ? 'MERRICK STRIP MALL'
+              ? 'NYHAVN CANAL'
               : this.cameraX < 2200
-                ? 'BAGEL ROW'
+                ? 'FLATPACK HAUS'
                 : this.cameraX < 3300
-                  ? 'JONES BEACH BOARDWALK'
-                  : "TONY'S PIZZERIA"
-            : this.cameraX < 1100
-              ? 'BURNSIDE STREET'
-              : this.cameraX < 2200
-                ? 'FOOD CART PODS'
-                : this.cameraX < 3300
-                  ? 'ST. JOHNS BRIDGE'
-                  : 'WATERFRONT ARENA';
+                  ? 'TIVOLI GARDENS'
+                  : 'ASSEMBLY DOCK'
+            : isStage2
+              ? this.cameraX < 1100
+                ? 'MERRICK STRIP MALL'
+                : this.cameraX < 2200
+                  ? 'BAGEL ROW'
+                  : this.cameraX < 3300
+                    ? 'JONES BEACH BOARDWALK'
+                    : "TONY'S PIZZERIA"
+              : this.cameraX < 1100
+                ? 'BURNSIDE STREET'
+                : this.cameraX < 2200
+                  ? 'FOOD CART PODS'
+                  : this.cameraX < 3300
+                    ? 'ST. JOHNS BRIDGE'
+                    : 'WATERFRONT ARENA';
 
       const activeLock = this.locks.find((l) => l.active && !l.cleared);
       const boss = this.enemies.find((e) => e.isBoss);
@@ -1470,20 +1590,24 @@ export class BadScandisGame {
         this.bannerText,
         this.bannerTimer,
         this.tick,
-        isStage4
-          ? 'STAGE 4: GERMANY'
-          : isStage3
-            ? 'STAGE 3: DENMARK'
-            : isStage2
-              ? 'STAGE 2: LONG ISLAND'
-              : 'STAGE 1: PORTLAND',
-        isStage4
-          ? 'OKTOBERFEST OVERDRIVE • LV4'
-          : isStage3
-            ? 'SMORREBROD SHOWDOWN • LV3'
-            : isStage2
-              ? 'SUBURBAN FURY • LV2'
-              : 'RAIN, COFFEE & CHAOS'
+        isStage5
+          ? 'STAGE 5: BARCELONA'
+          : isStage4
+            ? 'STAGE 4: GERMANY'
+            : isStage3
+              ? 'STAGE 3: DENMARK'
+              : isStage2
+                ? 'STAGE 2: LONG ISLAND'
+                : 'STAGE 1: PORTLAND',
+        isStage5
+          ? 'THE FINAL TAPAS • LV5'
+          : isStage4
+            ? 'OKTOBERFEST OVERDRIVE • LV4'
+            : isStage3
+              ? 'SMORREBROD SHOWDOWN • LV3'
+              : isStage2
+                ? 'SUBURBAN FURY • LV2'
+                : 'RAIN, COFFEE & CHAOS'
       );
     }
 
@@ -1500,51 +1624,65 @@ export class BadScandisGame {
         '#5ce1e6'
       );
     } else if (this.phase === 'stage_clear') {
+      const cleared5 = this.lastClearedStage === 5;
       const cleared4 = this.lastClearedStage === 4;
       const cleared3 = this.lastClearedStage === 3;
       const cleared2 = this.lastClearedStage === 2;
       this.hud.drawOverlayScreen(
         ctx,
-        cleared4
-          ? 'STAGE 4 CLEAR!'
-          : cleared3
-            ? 'STAGE 3 CLEAR!'
-            : cleared2
-              ? 'STAGE 2 CLEAR!'
-              : 'STAGE 1 CLEAR!',
-        cleared4
-          ? 'GERMANY CONQUERED — MECHA-KLAUS SCRAPPED!'
-          : cleared3
-            ? 'DENMARK CONQUERED — BARON VON FLATPACK DISASSEMBLED!'
-            : cleared2
-              ? 'LONG ISLAND CONQUERED — BIG TONY DEFEATED!'
-              : 'PORTLAND CONQUERED — E-BIKE JOUST COMPLETE',
-        [
-          `TOTAL ARCADE SCORE: ${this.totalStageScore}`,
-          cleared4
-            ? 'BOSS DEFEATED: MECHA-KLAUS'
+        cleared5
+          ? 'WORLD TOUR COMPLETE!!'
+          : cleared4
+            ? 'STAGE 4 CLEAR!'
             : cleared3
-              ? 'BOSS DEFEATED: BARON VON FLATPACK'
+              ? 'STAGE 3 CLEAR!'
               : cleared2
-                ? 'BOSS DEFEATED: BIG TONY "TWO-SLICES"'
-                : 'BOSS DEFEATED: THE SUB-ZERO CYCLIST',
-          cleared4
-            ? 'FINAL STOP: STAGE 5 — BARCELONA ("THE FINAL TAPAS")'
+                ? 'STAGE 2 CLEAR!'
+                : 'STAGE 1 CLEAR!',
+        cleared5
+          ? 'YOU ARE OFFICIALLY THE BADDEST SCANDIS!'
+          : cleared4
+            ? 'GERMANY CONQUERED — MECHA-KLAUS SCRAPPED!'
             : cleared3
-              ? 'NEXT STOP: STAGE 4 — GERMANY ("OKTOBERFEST OVERDRIVE")'
+              ? 'DENMARK CONQUERED — BARON VON FLATPACK DISASSEMBLED!'
               : cleared2
-                ? 'NEXT STOP: STAGE 3 — DENMARK ("THE SMORREBROD SHOWDOWN")'
-                : 'NEXT STOP: STAGE 2 — LONG ISLAND, NY ("SUBURBAN FURY")',
-          cleared4
-            ? 'Coming up: Tier 5 FULL ASGARDIAN ASCENSION & Final Boss!'
-            : cleared3
-              ? 'Coming up: Tier 4 Valkyrie Warlord Evolution & Autobahn Brawl!'
-              : cleared2
-                ? 'Coming up: Tier 3 Storm-Forged Evolution & Baron Von Flatpack!'
-                : 'Coming up: Tracksuit Goons, Seagulls & Big Tony "Two-Slices"!',
-        ],
-        'PRESS ENTER / ATTACK TO RETURN TO TITLE',
-        cleared4 ? '#d894ff' : cleared3 ? '#56e39f' : '#ffe066'
+                ? 'LONG ISLAND CONQUERED — BIG TONY DEFEATED!'
+                : 'PORTLAND CONQUERED — E-BIKE JOUST COMPLETE',
+        cleared5
+          ? [
+              `FINAL CAMPAIGN SCORE: ${this.totalStageScore}`,
+              'EL JEFE SUPREMO DEFEATED — SYNDICATE SHATTERED!',
+              'PORTLAND -> LONG ISLAND -> DENMARK -> GERMANY -> BARCELONA',
+              'THE VALHALLAN PACKAGE IS SAFE. DRINKS ARE ON ODIN!',
+            ]
+          : [
+              `TOTAL ARCADE SCORE: ${this.totalStageScore}`,
+              cleared4
+                ? 'BOSS DEFEATED: MECHA-KLAUS'
+                : cleared3
+                  ? 'BOSS DEFEATED: BARON VON FLATPACK'
+                  : cleared2
+                    ? 'BOSS DEFEATED: BIG TONY "TWO-SLICES"'
+                    : 'BOSS DEFEATED: THE SUB-ZERO CYCLIST',
+              cleared4
+                ? 'FINAL STOP: STAGE 5 — BARCELONA ("THE FINAL TAPAS")'
+                : cleared3
+                  ? 'NEXT STOP: STAGE 4 — GERMANY ("OKTOBERFEST OVERDRIVE")'
+                  : cleared2
+                    ? 'NEXT STOP: STAGE 3 — DENMARK ("THE SMORREBROD SHOWDOWN")'
+                    : 'NEXT STOP: STAGE 2 — LONG ISLAND, NY ("SUBURBAN FURY")',
+              cleared4
+                ? 'Tier 5 FULL ASGARDIAN ASCENSION awaits in Barcelona!'
+                : cleared3
+                  ? 'Tier 4 Valkyrie Warlord Evolution & Autobahn Brawl!'
+                  : cleared2
+                    ? 'Tier 3 Storm-Forged Evolution & Baron Von Flatpack!'
+                    : 'Tracksuit Goons, Seagulls & Big Tony "Two-Slices"!',
+            ],
+        cleared5
+          ? 'PRESS ENTER / ATTACK TO PLAY AGAIN'
+          : 'PRESS ENTER / ATTACK TO RETURN TO TITLE',
+        cleared5 ? '#ffd100' : cleared4 ? '#d894ff' : cleared3 ? '#56e39f' : '#ffe066'
       );
     } else if (this.phase === 'game_over') {
       const score = this.heroes.reduce((s, h) => s + h.score, 0) + (this.ebikeState?.score ?? 0);

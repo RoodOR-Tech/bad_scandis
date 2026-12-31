@@ -9,6 +9,7 @@ export type GamePhase =
   | 'stage2'
   | 'stage3'
   | 'stage4'
+  | 'stage5'
   | 'ebike_joust'
   | 'stage_clear'
   | 'game_over';
@@ -132,7 +133,11 @@ export type EnemyKind =
   | 'bavarian_bouncer'
   | 'techno_raver'
   | 'pretzel_knight'
-  | 'mecha_klaus';
+  | 'mecha_klaus'
+  | 'tapas_chef'
+  | 'flamenco_duelist'
+  | 'mosaic_golem'
+  | 'mastermind_boss';
 
 export type EnemyState =
   | 'spawn'
@@ -195,6 +200,7 @@ export type ProjectileKind =
   | 'pizza_disc'
   | 'flatpack_bolt'
   | 'klaus_keg'
+  | 'bureaucracy_seal'
   | 'ebike_bolt'
   | 'drone_laser';
 
@@ -245,7 +251,8 @@ export type PickupKind =
   | 'pink_donut'
   | 'bec_roll'
   | 'polser'
-  | 'pretzel';
+  | 'pretzel'
+  | 'paella';
 
 export interface PickupItem {
   id: string;

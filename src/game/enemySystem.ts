@@ -318,6 +318,74 @@ export function createEnemy(kind: EnemyKind, x: number, y: number): EnemyEntity 
       scoreValue: 8000,
     };
   }
+  if (kind === 'tapas_chef') {
+    return {
+      ...base,
+      id: nextUid('chef'),
+      kind,
+      name: 'CATALAN TAPAS CHEF',
+      isBoss: false,
+      hp: 108,
+      displayHp: 108,
+      maxHp: 108,
+      shieldHp: 0,
+      maxShieldHp: 0,
+      aiCooldown: 18 + Math.floor(Math.random() * 18),
+      mounted: false,
+      scoreValue: 550,
+    };
+  }
+  if (kind === 'flamenco_duelist') {
+    return {
+      ...base,
+      id: nextUid('flamenco'),
+      kind,
+      name: 'FLAMENCO DUELIST',
+      isBoss: false,
+      hp: 86,
+      displayHp: 86,
+      maxHp: 86,
+      shieldHp: 0,
+      maxShieldHp: 0,
+      aiCooldown: 14 + Math.floor(Math.random() * 15),
+      mounted: false,
+      scoreValue: 520,
+    };
+  }
+  if (kind === 'mosaic_golem') {
+    return {
+      ...base,
+      id: nextUid('golem'),
+      kind,
+      name: 'GAUDI MOSAIC GOLEM',
+      isBoss: false,
+      hp: 145,
+      displayHp: 145,
+      maxHp: 145,
+      shieldHp: 42,
+      maxShieldHp: 42,
+      aiCooldown: 24,
+      mounted: false,
+      scoreValue: 850,
+    };
+  }
+  if (kind === 'mastermind_boss') {
+    return {
+      ...base,
+      id: nextUid('boss_jefe'),
+      kind: 'mastermind_boss',
+      name: 'EL JEFE SUPREMO',
+      isBoss: true,
+      hp: 760,
+      displayHp: 760,
+      maxHp: 760,
+      shieldHp: 0,
+      maxShieldHp: 0,
+      aiCooldown: 34,
+      mounted: false,
+      scoreValue: 15000,
+    };
+  }
 
   return {
     ...base,
@@ -383,9 +451,14 @@ export function updateEnemy(
     enemy.phase = 2;
     enemy.state = 'special';
     enemy.stateFrame = 0;
-    enemy.stateDuration = 40;
+    enemy.stateDuration = 42;
     cb.playSound('riff');
-    if (enemy.kind === 'mecha_klaus') {
+    if (enemy.kind === 'mastermind_boss') {
+      cb.spawnText(enemy.x, enemy.y, 130, 'SUPREME ASCENSION OVERDRIVE!!', '#ffd100', 1.4);
+      cb.spawnParticles(enemy.x, enemy.y, 64, '#ffd100', 42, 6.6, true, 'spark');
+      cb.spawnEnemy('flamenco_duelist', cameraMinX + 20, 238);
+      cb.spawnEnemy('mosaic_golem', cameraMaxX - 20, 304);
+    } else if (enemy.kind === 'mecha_klaus') {
       cb.spawnText(enemy.x, enemy.y, 126, 'OKTOBERFEST OVERDRIVE!!', '#ff9f1c', 1.35);
       cb.spawnParticles(enemy.x, enemy.y, 60, '#ff595e', 36, 6.2, true, 'spark');
       cb.spawnEnemy('techno_raver', cameraMinX + 20, 238);
@@ -489,6 +562,10 @@ export function updateEnemy(
     updateMechaKlausBoss(enemy, target, aliveHeroes, cameraMinX, cameraMaxX, cb);
     return;
   }
+  if (enemy.kind === 'mastermind_boss') {
+    updateMastermindBoss(enemy, target, aliveHeroes, cameraMinX, cameraMaxX, cb);
+    return;
+  }
   if (enemy.kind === 'dive_seagull') {
     updateDiveSeagull(enemy, target, aliveHeroes, cameraMinX, cameraMaxX, cb);
     return;
@@ -500,7 +577,10 @@ export function updateEnemy(
       if (
         (enemy.kind === 'unicycle_bruiser' && enemy.mounted) ||
         enemy.kind === 'bouncer_bruiser' ||
-        ((enemy.kind === 'viking_cosplayer' || enemy.kind === 'pretzel_knight') && enemy.shieldHp > 0)
+        ((enemy.kind === 'viking_cosplayer' ||
+          enemy.kind === 'pretzel_knight' ||
+          enemy.kind === 'mosaic_golem') &&
+          enemy.shieldHp > 0)
       ) {
         enemy.state = 'charge';
         enemy.stateFrame = 0;
@@ -509,8 +589,10 @@ export function updateEnemy(
           enemy.facing *
           (enemy.kind === 'bouncer_bruiser'
             ? 6.2
-            : enemy.kind === 'viking_cosplayer' || enemy.kind === 'pretzel_knight'
-              ? 6.7
+            : enemy.kind === 'viking_cosplayer' ||
+                enemy.kind === 'pretzel_knight' ||
+                enemy.kind === 'mosaic_golem'
+              ? 6.8
               : 6.8);
         enemy.hitDone = false;
       } else {
@@ -529,14 +611,14 @@ export function updateEnemy(
     if (!enemy.hitDone) {
       for (const h of aliveHeroes) {
         if (Math.abs(h.x - enemy.x) < 38 && Math.abs(h.y - enemy.y) < HIT_DEPTH_TOLERANCE) {
-          cb.damageHero(h, 16, enemy.facing * 5.6, true);
+          cb.damageHero(h, 17, enemy.facing * 5.6, true);
           enemy.hitDone = true;
         }
       }
     }
     if (enemy.stateFrame >= enemy.stateDuration) {
       enemy.state = 'approach';
-      enemy.aiCooldown = 48;
+      enemy.aiCooldown = 46;
       enemy.vx = 0;
     }
     clampEnemyBounds(enemy, cameraMinX + 14, cameraMaxX - 14);
@@ -608,25 +690,31 @@ export function updateEnemy(
               enemy.kind === 'viking_cosplayer' ||
               enemy.kind === 'minimalist_thug' ||
               enemy.kind === 'bavarian_bouncer' ||
-              enemy.kind === 'pretzel_knight';
+              enemy.kind === 'pretzel_knight' ||
+              enemy.kind === 'tapas_chef' ||
+              enemy.kind === 'mosaic_golem';
             cb.damageHero(
               h,
-              enemy.kind === 'pretzel_knight'
-                ? 16
-                : enemy.kind === 'viking_cosplayer' || enemy.kind === 'bavarian_bouncer'
-                  ? 15
-                  : enemy.kind === 'unicycle_bruiser'
-                    ? 14
-                    : enemy.kind === 'minimalist_thug' || enemy.kind === 'techno_raver'
-                      ? 12
-                      : enemy.kind === 'hygge_assassin'
-                        ? 11
-                        : 9,
-              enemy.facing * (heavyHit ? 4.5 : 3.8),
+              enemy.kind === 'mosaic_golem'
+                ? 17
+                : enemy.kind === 'pretzel_knight' || enemy.kind === 'tapas_chef'
+                  ? 16
+                  : enemy.kind === 'viking_cosplayer' || enemy.kind === 'bavarian_bouncer'
+                    ? 15
+                    : enemy.kind === 'unicycle_bruiser' || enemy.kind === 'flamenco_duelist'
+                      ? 14
+                      : enemy.kind === 'minimalist_thug' || enemy.kind === 'techno_raver'
+                        ? 12
+                        : enemy.kind === 'hygge_assassin'
+                          ? 11
+                          : 9,
+              enemy.facing * (heavyHit ? 4.6 : 3.8),
               enemy.kind === 'unicycle_bruiser' ||
                 enemy.kind === 'viking_cosplayer' ||
                 enemy.kind === 'pretzel_knight' ||
-                enemy.kind === 'bavarian_bouncer'
+                enemy.kind === 'bavarian_bouncer' ||
+                enemy.kind === 'tapas_chef' ||
+                enemy.kind === 'mosaic_golem'
             );
           }
         }
@@ -635,32 +723,39 @@ export function updateEnemy(
     if (enemy.stateFrame >= enemy.stateDuration) {
       enemy.state = 'approach';
       enemy.aiCooldown =
-        enemy.kind === 'hipster_ninja' || enemy.kind === 'hygge_assassin' || enemy.kind === 'techno_raver'
-          ? 30
-          : 46;
+        enemy.kind === 'hipster_ninja' ||
+        enemy.kind === 'hygge_assassin' ||
+        enemy.kind === 'techno_raver' ||
+        enemy.kind === 'flamenco_duelist'
+          ? 28
+          : 44;
     }
     return;
   }
 
   enemy.facing = dx >= 0 ? 1 : -1;
   const speed =
-    enemy.kind === 'techno_raver'
-      ? 2.85
-      : enemy.kind === 'hygge_assassin'
-        ? 2.75
-        : enemy.kind === 'hipster_ninja'
-          ? 2.55
-          : enemy.kind === 'tracksuit_goon' || enemy.kind === 'minimalist_thug'
-            ? 2.38
-            : enemy.kind === 'unicycle_bruiser' && enemy.mounted
-              ? 2.3
-              : enemy.kind === 'bavarian_bouncer'
-                ? 2.05
-                : enemy.kind === 'viking_cosplayer' || enemy.kind === 'pretzel_knight'
-                  ? 1.95
-                  : enemy.kind === 'bouncer_bruiser'
-                    ? 1.75
-                    : 1.8;
+    enemy.kind === 'flamenco_duelist'
+      ? 2.95
+      : enemy.kind === 'techno_raver'
+        ? 2.85
+        : enemy.kind === 'hygge_assassin'
+          ? 2.75
+          : enemy.kind === 'hipster_ninja'
+            ? 2.55
+            : enemy.kind === 'tracksuit_goon' || enemy.kind === 'minimalist_thug'
+              ? 2.38
+              : enemy.kind === 'unicycle_bruiser' && enemy.mounted
+                ? 2.3
+                : enemy.kind === 'bavarian_bouncer' || enemy.kind === 'tapas_chef'
+                  ? 2.1
+                  : enemy.kind === 'viking_cosplayer' ||
+                      enemy.kind === 'pretzel_knight' ||
+                      enemy.kind === 'mosaic_golem'
+                    ? 2.0
+                    : enemy.kind === 'bouncer_bruiser'
+                      ? 1.75
+                      : 1.8;
 
   const stopDist = enemy.kind === 'aggressive_barista' ? 58 : 44;
   if (Math.abs(dx) > stopDist) enemy.x += Math.sign(dx) * speed;
@@ -675,7 +770,10 @@ export function updateEnemy(
     const canCharge =
       ((enemy.kind === 'unicycle_bruiser' && enemy.mounted) ||
         enemy.kind === 'bouncer_bruiser' ||
-        ((enemy.kind === 'viking_cosplayer' || enemy.kind === 'pretzel_knight') && enemy.shieldHp > 0)) &&
+        ((enemy.kind === 'viking_cosplayer' ||
+          enemy.kind === 'pretzel_knight' ||
+          enemy.kind === 'mosaic_golem') &&
+          enemy.shieldHp > 0)) &&
       Math.abs(dx) < 245 &&
       Math.abs(dx) > 74;
 
@@ -1250,6 +1348,134 @@ function updateMechaKlausBoss(
     boss.state = 'windup';
     boss.stateFrame = 0;
     boss.stateDuration = boss.phase === 2 ? 16 : 24;
+  }
+
+  clampEnemyBounds(boss, cameraMinX + 24, cameraMaxX - 24);
+}
+
+function updateMastermindBoss(
+  boss: EnemyEntity,
+  target: HeroEntity,
+  heroes: HeroEntity[],
+  cameraMinX: number,
+  cameraMaxX: number,
+  cb: EnemyCallbacks
+): void {
+  const dx = target.x - boss.x;
+  const dy = target.y - boss.y;
+  const speedMult = boss.phase === 2 ? 1.32 : 1.0;
+
+  if (boss.state === 'windup') {
+    boss.stateFrame++;
+    if (boss.stateFrame >= boss.stateDuration) {
+      const pattern = boss.attackPattern % 3;
+      boss.attackPattern++;
+      boss.hitDone = false;
+
+      if (pattern === 0) {
+        // Pattern 0: SCEPTER JUDGMENT SLAM LUNGE!
+        boss.state = 'charge';
+        boss.stateFrame = 0;
+        boss.stateDuration = 28;
+        boss.vx = boss.facing * (8.4 * speedMult);
+        cb.spawnText(boss.x, boss.y, 128, 'SCEPTER JUDGMENT!', '#ffd100', 1.18);
+      } else if (pattern === 1) {
+        // Pattern 1: RED-TAPE SEAL BARRAGE — spinning crimson & gold bureaucratic wax seals!
+        boss.state = 'attack';
+        boss.stateFrame = 0;
+        boss.stateDuration = 28;
+        cb.spawnText(boss.x, boss.y, 128, 'RED-TAPE SEAL BARRAGE!', '#ff595e', 1.15);
+        const spreads = boss.phase === 2 ? [-1.2, -0.4, 0.4, 1.2] : [-0.8, 0, 0.8];
+        spreads.forEach((spread) => {
+          const sx = boss.x + boss.facing * 36;
+          cb.spawnProjectile({
+            id: nextUid('seal'),
+            kind: 'bureaucracy_seal',
+            owner: 'enemy',
+            ownerId: boss.id,
+            x: sx,
+            y: boss.y,
+            z: 54,
+            prevX: sx,
+            prevY: boss.y,
+            prevZ: 54,
+            vx: boss.facing * (8.0 * speedMult),
+            vy: spread * 1.55,
+            vz: 0,
+            radius: 16,
+            damage: 17,
+            piercing: false,
+            breaksShield: false,
+            knockdown: true,
+            life: 86,
+            maxLife: 86,
+            hitIds: new Set(),
+            spinAngle: 0,
+          });
+        });
+        cb.playSound('heavy');
+      } else {
+        // Pattern 2: EXECUTIVE VETO NOVA — radial golden-crimson solar shockwave!
+        boss.state = 'special';
+        boss.stateFrame = 0;
+        boss.stateDuration = 34;
+        cb.playSound('suplex');
+        cb.spawnText(boss.x, boss.y, 130, 'EXECUTIVE VETO NOVA!!', '#ffd100', 1.25);
+        cb.spawnParticles(boss.x, boss.y, 50, '#ffd100', 24, 6.2, true, 'spark');
+        cb.spawnParticles(boss.x, boss.y, 46, '#ff4d6d', 18, 5.4, true, 'lightning');
+        for (const h of heroes) {
+          if (Math.abs(h.x - boss.x) < 134 && Math.abs(h.y - boss.y) < 56) {
+            cb.damageHero(h, 22, Math.sign(h.x - boss.x || 1) * 7.6, true);
+          }
+        }
+      }
+    }
+    return;
+  }
+
+  if (boss.state === 'charge') {
+    boss.stateFrame++;
+    boss.x += boss.vx;
+    boss.vx *= 0.94;
+    if (boss.stateFrame % 3 === 0) {
+      cb.spawnParticles(boss.x - boss.facing * 26, boss.y, 46, '#ffd100', 5, 3.2, true, 'spark');
+    }
+    if (!boss.hitDone && boss.stateFrame >= 6 && boss.stateFrame <= 20) {
+      for (const h of heroes) {
+        if (Math.abs(h.x - (boss.x + boss.facing * 36)) < 60 && Math.abs(h.y - boss.y) < HIT_DEPTH_TOLERANCE + 6) {
+          cb.damageHero(h, 22, boss.facing * 7.4, true);
+          boss.hitDone = true;
+        }
+      }
+    }
+    if (boss.stateFrame >= boss.stateDuration) {
+      boss.state = 'approach';
+      boss.vx = 0;
+      boss.aiCooldown = boss.phase === 2 ? 24 : 40;
+    }
+    clampEnemyBounds(boss, cameraMinX + 24, cameraMaxX - 24);
+    return;
+  }
+
+  if (boss.state === 'attack' || boss.state === 'special') {
+    boss.stateFrame++;
+    if (boss.stateFrame >= boss.stateDuration) {
+      boss.state = 'approach';
+      boss.aiCooldown = boss.phase === 2 ? 24 : 40;
+    }
+    return;
+  }
+
+  boss.facing = dx >= 0 ? 1 : -1;
+  const moveSpd = 2.4 * speedMult;
+  if (Math.abs(dx) > 98) boss.x += Math.sign(dx) * moveSpd;
+  else if (Math.abs(dx) < 58) boss.x -= Math.sign(dx || 1) * (moveSpd * 0.62);
+  if (Math.abs(dy) > 10) boss.y += Math.sign(dy) * (moveSpd * 0.82);
+
+  if (boss.aiCooldown === 0 && Math.abs(dy) < 28) {
+    boss.state = 'windup';
+    boss.stateFrame = 0;
+    boss.stateDuration = boss.phase === 2 ? 15 : 23;
   }
 
   clampEnemyBounds(boss, cameraMinX + 24, cameraMaxX - 24);

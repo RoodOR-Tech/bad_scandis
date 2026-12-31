@@ -440,33 +440,68 @@ export class ActorRenderer {
       lights.push({ x: wx, y: sy - 24, radius: 140, color: '#6cf0ff', intensity: 0.54 * (1 - prog) });
     }
 
-    // === ALTERED BEAST TIER 2+ RUNIC AWAKENING, TIER 3 STORM-FORGED & TIER 4 VALKYRIE WARLORD AURA! ===
+    // === ALTERED BEAST TIER 2 -> TIER 5 FULL ASGARDIAN ASCENSION AURA! ===
     if (hero.evolutionTier >= 2) {
+      const isTier5 = hero.evolutionTier >= 5;
       const isTier4 = hero.evolutionTier >= 4;
       const isTier3 = hero.evolutionTier >= 3;
-      const auraCol = isOdin ? '#ffe066' : isTier4 ? '#d894ff' : '#5ce1e6';
-      const sparkCount = isTier4 ? 14 : isTier3 ? 10 : 6;
+      const auraCol = isTier5
+        ? isOdin
+          ? '#fff3a8'
+          : '#7ef9ff'
+        : isOdin
+          ? '#ffe066'
+          : isTier4
+            ? '#d894ff'
+            : '#5ce1e6';
+      const sparkCount = isTier5 ? 18 : isTier4 ? 14 : isTier3 ? 10 : 6;
       ctx.save();
-      // Rising crackling Altered Beast Norse energy sparks around evolved silhouette (strictly no foot ring!)
+
+      // Tier 5 Full Asgardian Ascension radiant Valkyrie wing-arcs behind shoulders (strictly NO foot ring!)
+      if (isTier5) {
+        const wingPulse = 0.34 + Math.sin(tick * 0.22) * 0.14;
+        ctx.globalAlpha = wingPulse;
+        ctx.strokeStyle = isOdin ? '#ffe878' : '#7ef9ff';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(sx - 6, sy - 64);
+        ctx.quadraticCurveTo(sx - 34, sy - 86, sx - 26, sy - 44);
+        ctx.moveTo(sx + 6, sy - 64);
+        ctx.quadraticCurveTo(sx + 34, sy - 86, sx + 26, sy - 44);
+        ctx.stroke();
+      }
+
+      // Rising crackling Altered Beast Norse energy sparks around evolved silhouette!
       for (let sp = 0; sp < sparkCount; sp++) {
-        const ang = tick * (isTier4 ? 0.21 : isTier3 ? 0.18 : 0.14) + sp * ((Math.PI * 2) / sparkCount);
-        const rise = (tick * (isTier4 ? 2.8 : isTier3 ? 2.4 : 1.9) + sp * 9) % 98;
-        const px = Math.round(sx + Math.cos(ang) * (20 + (sp % 3) * 5));
+        const ang =
+          tick * (isTier5 ? 0.24 : isTier4 ? 0.21 : isTier3 ? 0.18 : 0.14) +
+          sp * ((Math.PI * 2) / sparkCount);
+        const rise = (tick * (isTier5 ? 3.2 : isTier4 ? 2.8 : isTier3 ? 2.4 : 1.9) + sp * 8) % 102;
+        const px = Math.round(sx + Math.cos(ang) * (20 + (sp % 3) * 6));
         const py = Math.round(sy - 10 - rise);
-        ctx.globalAlpha = (1 - rise / 98) * (isTier4 ? 0.96 : isTier3 ? 0.92 : 0.8);
-        ctx.fillStyle = sp % 3 === 0 ? '#ffffff' : isTier4 && sp % 4 === 1 ? '#5ce1e6' : auraCol;
-        ctx.fillRect(px - 1, py - 2, isTier3 && sp % 2 === 0 ? 3 : 2, isTier4 ? 7 : isTier3 ? 6 : 5);
+        ctx.globalAlpha = (1 - rise / 102) * (isTier5 ? 1.0 : isTier4 ? 0.96 : isTier3 ? 0.92 : 0.8);
+        ctx.fillStyle =
+          sp % 3 === 0
+            ? '#ffffff'
+            : isTier5 && sp % 4 === 1
+              ? isOdin
+                ? '#7ef9ff'
+                : '#ffe878'
+              : isTier4 && sp % 4 === 1
+                ? '#5ce1e6'
+                : auraCol;
+        ctx.fillRect(px - 1, py - 2, isTier3 && sp % 2 === 0 ? 3 : 2, isTier5 ? 8 : isTier4 ? 7 : isTier3 ? 6 : 5);
       }
       ctx.restore();
       lights.push({
         x: wx,
-        y: sy - 46,
-        radius: isTier4 ? 104 : isTier3 ? 88 : 66,
+        y: sy - 48,
+        radius: isTier5 ? 124 : isTier4 ? 104 : isTier3 ? 88 : 66,
         color: auraCol,
-        intensity: isTier4 ? 0.42 : isTier3 ? 0.36 : 0.28,
+        intensity: isTier5 ? 0.5 : isTier4 ? 0.42 : isTier3 ? 0.36 : 0.28,
       });
 
-      // Tier 3+ kinetic afterimage ghost (and Tier 4+ twin afterimages!) during dashes, specials, and finishers!
+      // Tier 3+ kinetic afterimage ghost (Tier 4 twin, Tier 5 TRIPLE Asgardian afterimages!) during bursts!
       const isBurstAction =
         hero.action === 'dash' ||
         hero.action === 'attack4' ||
@@ -475,14 +510,20 @@ export class ActorRenderer {
         hero.action === 'def_special' ||
         hero.action === 'overdrive';
       if (isTier3 && isBurstAction) {
+        if (isTier5) {
+          ctx.save();
+          ctx.globalAlpha = 0.14;
+          this.sprites.drawHeroAtlas(ctx, hero, sx - hero.facing * 32, sy, tick - 6, false);
+          ctx.restore();
+        }
         if (isTier4) {
           ctx.save();
-          ctx.globalAlpha = 0.18;
+          ctx.globalAlpha = 0.2;
           this.sprites.drawHeroAtlas(ctx, hero, sx - hero.facing * 22, sy, tick - 4, false);
           ctx.restore();
         }
         ctx.save();
-        ctx.globalAlpha = isTier4 ? 0.34 : 0.28;
+        ctx.globalAlpha = isTier4 ? 0.36 : 0.28;
         this.sprites.drawHeroAtlas(ctx, hero, sx - hero.facing * 12, sy, tick - 2, false);
         ctx.restore();
       }
@@ -1261,6 +1302,54 @@ export class ActorRenderer {
         ctx.stroke();
       }
 
+      // FINAL BOSS: EL JEFE SUPREMO Golden-Crimson Ascension Aura & Telegraph Ring!
+      if (enemy.kind === 'mastermind_boss') {
+        const isP2 = enemy.phase === 2;
+        const glow = isP2 ? '#ffd100' : '#ff595e';
+        if (isP2 && enemy.state !== 'dead') {
+          ctx.strokeStyle = '#ffd100';
+          ctx.lineWidth = 3.5;
+          ctx.globalAlpha = 0.65 + Math.sin(tick * 0.45) * 0.25;
+          ctx.beginPath();
+          ctx.ellipse(0, -64, 66, 60, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        if (enemy.state === 'windup' || enemy.state === 'special') {
+          ctx.strokeStyle = glow;
+          ctx.lineWidth = 3.5;
+          ctx.globalAlpha = 0.92;
+          ctx.beginPath();
+          ctx.arc(0, -62, 58 + Math.sin(tick * 0.5) * 6, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        lights.push({
+          x: ix,
+          y: sy - 60,
+          radius: isP2 ? 210 : 155,
+          color: glow,
+          intensity: isP2 ? 0.68 : 0.44,
+        });
+      }
+
+      // Gaudí Mosaic Golem stained-glass shield shimmer
+      if (enemy.kind === 'mosaic_golem' && enemy.shieldHp > 0 && enemy.state !== 'knockdown' && enemy.state !== 'dead') {
+        ctx.strokeStyle = 'rgba(46, 196, 182, 0.8)';
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.arc(19, -50, 20, -0.95, 0.95);
+        ctx.stroke();
+      }
+
+      // Flamenco Duelist crimson & gold war-fan slash arc!
+      if (enemy.kind === 'flamenco_duelist' && enemy.state === 'attack') {
+        ctx.strokeStyle = '#ff4d6d';
+        ctx.lineWidth = 3.5;
+        ctx.globalAlpha = 0.9;
+        ctx.beginPath();
+        ctx.arc(14, -48, 28, -1.1, 0.95);
+        ctx.stroke();
+      }
+
       // Boardwalk Dive-Bomb Seagull swoop speed streaks
       if (enemy.kind === 'dive_seagull' && enemy.state === 'charge') {
         ctx.strokeStyle = 'rgba(255, 240, 200, 0.72)';
@@ -1841,6 +1930,36 @@ export class ActorRenderer {
       ctx.fillRect(4, -16, 2, 2);
       ctx.fillRect(-1, -10, 2, 2);
       ctx.fillRect(7, -8, 2, 2);
+    } else if (item.kind === 'paella') {
+      // Sizzling Barcelona Cast-Iron Seafood Paella Pan with saffron rice & red peppers!
+      ctx.fillStyle = '#090c14';
+      ctx.fillRect(-18, -13, 36, 5); // cast-iron side handles
+      ctx.beginPath();
+      ctx.ellipse(0, -10, 15, 9, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#2d3142';
+      ctx.beginPath();
+      ctx.ellipse(0, -10, 13.5, 7.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // Golden saffron rice bed
+      ctx.fillStyle = '#f5a623';
+      ctx.beginPath();
+      ctx.ellipse(0, -11, 11.5, 6, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffe066';
+      ctx.beginPath();
+      ctx.ellipse(0, -12, 9, 4.2, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // Red pepper strips, prawns & green peas!
+      ctx.fillStyle = '#e63946';
+      ctx.fillRect(-7, -13, 5, 2);
+      ctx.fillRect(2, -11, 5, 2);
+      ctx.fillStyle = '#ff6b4a';
+      ctx.fillRect(-2, -15, 4, 3);
+      ctx.fillStyle = '#52b788';
+      ctx.fillRect(-5, -9, 2, 2);
+      ctx.fillRect(4, -14, 2, 2);
+      ctx.fillRect(0, -9, 2, 2);
     }
 
     ctx.restore();
@@ -1858,7 +1977,9 @@ export class ActorRenderer {
               ? '#ff595e'
               : item.kind === 'pretzel'
                 ? '#ffd166'
-                : '#f5c242',
+                : item.kind === 'paella'
+                  ? '#ff9f1c'
+                  : '#f5c242',
       intensity: 0.28,
     });
   }
@@ -2062,6 +2183,34 @@ export class ActorRenderer {
       ctx.fillStyle = '#ff3b30';
       ctx.fillRect(-4, -3, 8, 6);
       lights.push({ x: ix, y: sy, radius: 64, color: '#ff9f1c', intensity: 0.52, reflectInPuddles: true });
+    } else if (proj.kind === 'bureaucracy_seal') {
+      // El Jefe Supremo's spinning crimson-and-gold bureaucratic wax seal stamp!
+      ctx.strokeStyle = 'rgba(255, 209, 0, 0.78)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, 17, 0, Math.PI * 1.5);
+      ctx.stroke();
+      ctx.rotate((proj.spinAngle ?? 0) + tick * 0.46);
+      // Scalloped crimson wax seal
+      ctx.fillStyle = '#b81d38';
+      ctx.beginPath();
+      ctx.arc(0, 0, 14, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#e63946';
+      ctx.beginPath();
+      ctx.arc(0, 0, 11, 0, Math.PI * 2);
+      ctx.fill();
+      // Embossed golden sovereign crown crest
+      ctx.strokeStyle = '#ffd100';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, 8, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = '#ffe066';
+      ctx.fillRect(-5, -3, 10, 6);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(-2, -1, 4, 2);
+      lights.push({ x: ix, y: sy, radius: 68, color: '#ffd100', intensity: 0.56, reflectInPuddles: true });
     } else if (proj.kind === 'drone_laser') {
       ctx.fillStyle = '#ff4d6d';
       ctx.fillRect(-11, -3, 22, 6);

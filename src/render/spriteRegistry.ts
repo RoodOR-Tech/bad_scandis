@@ -57,6 +57,8 @@ export class SpriteSheetRegistry {
   private heroTier3Ready = new Set<HeroId>();
   private heroTier4Atlases = new Map<HeroId, HTMLImageElement>();
   private heroTier4Ready = new Set<HeroId>();
+  private heroTier5Atlases = new Map<HeroId, HTMLImageElement>();
+  private heroTier5Ready = new Set<HeroId>();
   private enemyAtlases = new Map<EnemyKind, EnemyAtlasMeta>();
   private enemyReady = new Set<EnemyKind>();
   private flashCanvas: HTMLCanvasElement | null = null;
@@ -69,13 +71,14 @@ export class SpriteSheetRegistry {
 
   private preloadHeroAtlases(): void {
     if (typeof Image === 'undefined') return;
-    const entries: Array<[HeroId, string, string, string, string]> = [
+    const entries: Array<[HeroId, string, string, string, string, string]> = [
       [
         'odin',
         './sprites/odin_atlas.png',
         './sprites/odin_tier2_atlas.png',
         './sprites/odin_tier3_atlas.png',
         './sprites/odin_tier4_atlas.png',
+        './sprites/odin_tier5_atlas.png',
       ],
       [
         'ant',
@@ -83,9 +86,10 @@ export class SpriteSheetRegistry {
         './sprites/ant_tier2_atlas.png',
         './sprites/ant_tier3_atlas.png',
         './sprites/ant_tier4_atlas.png',
+        './sprites/ant_tier5_atlas.png',
       ],
     ];
-    for (const [id, url1, url2, url3, url4] of entries) {
+    for (const [id, url1, url2, url3, url4, url5] of entries) {
       const img1 = new Image();
       img1.onload = () => {
         if (img1.naturalWidth > 0 && img1.naturalHeight > 0) this.heroReady.add(id);
@@ -113,6 +117,13 @@ export class SpriteSheetRegistry {
       };
       img4.src = url4;
       this.heroTier4Atlases.set(id, img4);
+
+      const img5 = new Image();
+      img5.onload = () => {
+        if (img5.naturalWidth > 0 && img5.naturalHeight > 0) this.heroTier5Ready.add(id);
+      };
+      img5.src = url5;
+      this.heroTier5Atlases.set(id, img5);
     }
   }
 
@@ -135,6 +146,10 @@ export class SpriteSheetRegistry {
       ['techno_raver', './sprites/techno_raver_atlas.png', 128, 128, 64, 122],
       ['pretzel_knight', './sprites/pretzel_knight_atlas.png', 128, 128, 64, 122],
       ['mecha_klaus', './sprites/mecha_klaus_atlas.png', 160, 160, 80, 152],
+      ['tapas_chef', './sprites/tapas_chef_atlas.png', 128, 128, 64, 122],
+      ['flamenco_duelist', './sprites/flamenco_duelist_atlas.png', 128, 128, 64, 122],
+      ['mosaic_golem', './sprites/mosaic_golem_atlas.png', 128, 128, 64, 122],
+      ['mastermind_boss', './sprites/mastermind_boss_atlas.png', 160, 160, 80, 152],
     ];
     for (const [kind, url, cellW, cellH, pivotX, pivotY] of entries) {
       const img = new Image();
@@ -149,6 +164,12 @@ export class SpriteSheetRegistry {
   }
 
   private getHeroAtlasImage(hero: HeroEntity): HTMLImageElement | null {
+    if (hero.evolutionTier >= 5) {
+      const t5 = this.heroTier5Atlases.get(hero.heroId);
+      if (t5 && (this.heroTier5Ready.has(hero.heroId) || (t5.complete && t5.naturalWidth > 0))) {
+        return t5;
+      }
+    }
     if (hero.evolutionTier >= 4) {
       const t4 = this.heroTier4Atlases.get(hero.heroId);
       if (t4 && (this.heroTier4Ready.has(hero.heroId) || (t4.complete && t4.naturalWidth > 0))) {
@@ -1032,6 +1053,122 @@ export class SpriteSheetRegistry {
           offsetY = Math.sin(tick * 0.5) * 2;
           scaleX = 1.06;
           scaleY = 1.06;
+          break;
+        case 'hurt':
+        case 'frozen':
+          frameIndex = 6;
+          offsetX = -4;
+          break;
+        case 'knockdown':
+        case 'dead':
+          frameIndex = 7;
+          offsetY = 2;
+          break;
+        default:
+          frameIndex = 0;
+          scaleY = 1 + Math.sin(tick * 0.12) * 0.018;
+          break;
+      }
+    } else if (enemy.kind === 'tapas_chef' || enemy.kind === 'flamenco_duelist') {
+      const fast = enemy.kind === 'flamenco_duelist';
+      switch (enemy.state) {
+        case 'approach': {
+          const step = Math.floor(tick * (fast ? 0.19 : 0.14)) % 2;
+          frameIndex = step === 0 ? 1 : 2;
+          offsetY = step === 0 ? -1.5 : 0;
+          break;
+        }
+        case 'windup':
+          frameIndex = 3;
+          offsetX = -4;
+          break;
+        case 'attack':
+          frameIndex = 4;
+          offsetX = 10;
+          scaleX = 1.05;
+          break;
+        case 'hurt':
+        case 'frozen':
+          frameIndex = 5;
+          offsetX = -3;
+          break;
+        case 'knockdown':
+        case 'dead':
+          frameIndex = 6;
+          offsetY = 2;
+          break;
+        case 'getup':
+          frameIndex = 7;
+          break;
+        default:
+          frameIndex = 0;
+          scaleY = 1 + Math.sin(tick * 0.13) * 0.015;
+          break;
+      }
+    } else if (enemy.kind === 'mosaic_golem') {
+      const hasShield = enemy.shieldHp > 0;
+      switch (enemy.state) {
+        case 'approach': {
+          const step = Math.floor(tick * 0.13) % 2;
+          frameIndex = hasShield ? (step === 0 ? 1 : 2) : step === 0 ? 3 : 2;
+          offsetY = step === 0 ? -1.5 : 0;
+          break;
+        }
+        case 'windup':
+          frameIndex = hasShield ? 0 : 7;
+          offsetX = -4;
+          break;
+        case 'charge':
+          frameIndex = 4;
+          offsetX = 9;
+          break;
+        case 'attack':
+          frameIndex = hasShield ? 4 : 3;
+          offsetX = 7;
+          break;
+        case 'hurt':
+        case 'frozen':
+          frameIndex = 5;
+          offsetX = -3;
+          break;
+        case 'knockdown':
+        case 'dead':
+          frameIndex = 6;
+          offsetY = 2;
+          break;
+        case 'getup':
+          frameIndex = 7;
+          break;
+        default:
+          frameIndex = hasShield ? 0 : 3;
+          scaleY = 1 + Math.sin(tick * 0.12) * 0.015;
+          break;
+      }
+    } else if (enemy.kind === 'mastermind_boss') {
+      // FINAL BOSS: EL JEFE SUPREMO! (0:idle, 1:stride, 2:windup, 3:scepter_slam, 4:seal_cast, 5:phase2_ascended_roar, 6:hurt, 7:defeated)
+      switch (enemy.state) {
+        case 'approach':
+          frameIndex = Math.floor(tick * 0.14) % 2 === 0 ? 0 : 1;
+          offsetY = enemy.phase === 2 ? Math.sin(tick * 0.25) * 4 - 4 : Math.sin(tick * 0.28) * 1.5;
+          break;
+        case 'windup':
+          frameIndex = 2;
+          offsetX = -5;
+          break;
+        case 'charge':
+          frameIndex = 3;
+          offsetX = 11;
+          scaleX = 1.06;
+          break;
+        case 'attack':
+          frameIndex = 4;
+          offsetX = 7;
+          break;
+        case 'special':
+          frameIndex = 5;
+          offsetY = Math.sin(tick * 0.45) * 4 - 6;
+          scaleX = 1.08;
+          scaleY = 1.08;
           break;
         case 'hurt':
         case 'frozen':

@@ -293,32 +293,41 @@ export class HudRenderer {
       const isFireBoss = boss.kind === 'big_tony';
       const isBaronBoss = boss.kind === 'baron_flatpack';
       const isKlausBoss = boss.kind === 'mecha_klaus';
-      const frameCol = isKlausBoss
+      const isMastermindBoss = boss.kind === 'mastermind_boss';
+      const frameCol = isMastermindBoss
         ? boss.phase === 2
-          ? '#ff3b30'
-          : '#ff9f1c'
-        : isBaronBoss
+          ? '#ff4d6d'
+          : '#ffd100'
+        : isKlausBoss
           ? boss.phase === 2
-            ? '#ffd100'
-            : '#4cc9f0'
-          : isFireBoss
-            ? '#ff7b47'
-            : boss.phase === 2
-              ? '#ff4d94'
-              : '#4de8ff';
-      const fillCol = isKlausBoss
+            ? '#ff3b30'
+            : '#ff9f1c'
+          : isBaronBoss
+            ? boss.phase === 2
+              ? '#ffd100'
+              : '#4cc9f0'
+            : isFireBoss
+              ? '#ff7b47'
+              : boss.phase === 2
+                ? '#ff4d94'
+                : '#4de8ff';
+      const fillCol = isMastermindBoss
         ? boss.phase === 2
-          ? '#ff3b30'
-          : '#ff9f1c'
-        : isBaronBoss
+          ? '#ff4d6d'
+          : '#ffd100'
+        : isKlausBoss
           ? boss.phase === 2
-            ? '#ffd100'
-            : '#1e90ff'
-          : isFireBoss
-            ? '#ff595e'
-            : boss.phase === 2
-              ? '#ff4d94'
-              : '#4de8ff';
+            ? '#ff3b30'
+            : '#ff9f1c'
+          : isBaronBoss
+            ? boss.phase === 2
+              ? '#ffd100'
+              : '#1e90ff'
+            : isFireBoss
+              ? '#ff595e'
+              : boss.phase === 2
+                ? '#ff4d94'
+                : '#4de8ff';
       ctx.fillStyle = 'rgba(8, 12, 24, 0.9)';
       ctx.fillRect(bx - 10, by - 14, bw + 20, 32);
       ctx.strokeStyle = frameCol;
@@ -326,7 +335,11 @@ export class HudRenderer {
       ctx.strokeRect(bx - 9.5, by - 13.5, bw + 19, 31);
 
       ctx.fillStyle =
-        isKlausBoss || isBaronBoss || isFireBoss ? '#ffe066' : boss.phase === 2 ? '#ff85b3' : '#9ff7ff';
+        isMastermindBoss || isKlausBoss || isBaronBoss || isFireBoss
+          ? '#ffe066'
+          : boss.phase === 2
+            ? '#ff85b3'
+            : '#9ff7ff';
       ctx.font = 'bold 9.5px monospace';
       ctx.textAlign = 'left';
       ctx.fillText(
@@ -451,29 +464,40 @@ export class HudRenderer {
       'STAGE 2: LONG ISLAND (SUNSET • LV2 AWAKENED)',
       'STAGE 3: DENMARK (AURORA • LV3 STORM-FORGED)',
       'STAGE 4: GERMANY (OKTOBERFEST • LV4 WARLORD)',
+      'STAGE 5: BARCELONA (SUNRISE • LV5 FINALE)',
       'QUICK LAUNCH — E-BIKE JOUST DEMO',
     ];
     options.forEach((label, idx) => {
-      const y = 176 + idx * 26;
+      const y = 166 + idx * 24;
       const active = idx === selectedIndex;
       const strokeCol =
-        idx === 3 ? '#d894ff' : idx === 2 ? '#56e39f' : idx === 1 ? '#ff9f1c' : '#ffe066';
+        idx === 4
+          ? '#ff5e78'
+          : idx === 3
+            ? '#d894ff'
+            : idx === 2
+              ? '#56e39f'
+              : idx === 1
+                ? '#ff9f1c'
+                : '#ffe066';
       const fillBg =
-        idx === 3
-          ? 'rgba(216, 148, 255, 0.22)'
-          : idx === 2
-            ? 'rgba(86, 227, 159, 0.22)'
-            : idx === 1
-              ? 'rgba(255, 123, 71, 0.24)'
-              : 'rgba(245, 194, 66, 0.2)';
+        idx === 4
+          ? 'rgba(255, 94, 120, 0.24)'
+          : idx === 3
+            ? 'rgba(216, 148, 255, 0.22)'
+            : idx === 2
+              ? 'rgba(86, 227, 159, 0.22)'
+              : idx === 1
+                ? 'rgba(255, 123, 71, 0.24)'
+                : 'rgba(245, 194, 66, 0.2)';
       if (active) {
         ctx.fillStyle = fillBg;
-        ctx.fillRect(102, y - 15, SCREEN_W - 204, 21);
+        ctx.fillRect(96, y - 14, SCREEN_W - 192, 19);
         ctx.strokeStyle = strokeCol;
         ctx.lineWidth = 2;
-        ctx.strokeRect(102, y - 15, SCREEN_W - 204, 21);
+        ctx.strokeRect(96, y - 14, SCREEN_W - 192, 19);
       }
-      ctx.font = 'bold 11.5px monospace';
+      ctx.font = 'bold 11px monospace';
       ctx.fillStyle =
         active && Math.floor(tick / 16) % 2 === 0
           ? '#ffffff'
@@ -609,7 +633,7 @@ export class HudRenderer {
 
     ctx.fillStyle = Math.floor(tick / 14) % 2 === 0 ? '#ffffff' : '#ffe066';
     ctx.font = 'bold 13.5px monospace';
-    ctx.fillText('PRESS ENTER / J / START TO HIT BURNSIDE STREET!', SCREEN_W / 2, 334);
+    ctx.fillText('PRESS ENTER / J / START TO LAUNCH STAGE!', SCREEN_W / 2, 334);
   }
 
   public drawOverlayScreen(
