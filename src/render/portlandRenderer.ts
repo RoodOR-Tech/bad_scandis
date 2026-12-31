@@ -1,32 +1,156 @@
 import { LANE_MAX_Y, LANE_MIN_Y, SCREEN_H, SCREEN_W } from '../engine/constants';
-import { LightSource } from '../engine/types';
+import { LightSource, SplashRing } from '../engine/types';
 
 interface RainDrop {
   x: number;
   y: number;
   speed: number;
   len: number;
+  tier: 0 | 1 | 2; // 0=far slow, 1=mid combat lane, 2=foreground fast thick
+}
+
+interface PuddleDef {
+  wx: number;
+  y: number;
+  rx: number;
+  ry: number;
 }
 
 /**
- * Renders Stage 1: Portland, Oregon — "Rain, Coffee & Chaos"
- * Features multi-layer parallax:
- * - Twilight stormy sky + Mt. Hood & downtown skyline silhouette
- * - St. Johns Bridge gothic green suspension towers
- * - 4 continuous street zones: Burnside Street, Food Cart Pods, Under St. Johns Bridge, Willamette Waterfront
- * - Crisp 2D neon additive lighting, wet asphalt puddle reflections, and slanted PNW rain!
+ * Stage 1: Portland, Oregon — "Rain, Coffee & Chaos" (v0.2 HD-2D Hi-Bit 5-Layer Renderer)
+ * - Layer 1 (0.15x): Stormy twilight sky, Mt. Hood, downtown skyline, St. Johns Bridge silhouette
+ * - Layer 2 (0.65x-1.00x): Pre-baked weathered brick storefronts, recessed steam alleys,
+ *   wrought-iron fire escapes, dripping awnings, condensation windows, mounted neon signs
+ * - Layer 3 (1.00x): Baked wet aggregate asphalt, cracks, storm grates, curb debris,
+ *   and organic puddles with clipped, ripple-shimmered neon reflections!
+ * - Layer 4 (1.30x): Foreground passing cast-iron streetlamps, poster poles, overhead cables, fast rain
+ * - Layer 5: Drifting PNW mist, additive 2D neon/combat lighting, 3-speed parallax rain + ground splash rings
  */
 export class PortlandRenderer {
   private rain: RainDrop[] = [];
+  private puddles: PuddleDef[] = [];
+  private brickTile: HTMLCanvasElement | null = null;
+  private asphaltTile: HTMLCanvasElement | null = null;
 
   constructor() {
-    for (let i = 0; i < 95; i++) {
-      this.rain.push({
-        x: Math.random() * SCREEN_W,
-        y: Math.random() * SCREEN_H,
-        speed: 4.5 + Math.random() * 3.5,
-        len: 7 + Math.random() * 6,
+    // 3-strata angled parallax rain pool (70 far / 120 mid / 50 near = 240 pre-allocated)
+    const counts: [number, number, number] = [70, 120, 50];
+    counts.forEach((cnt, tierIdx) => {
+      const tier = tierIdx as 0 | 1 | 2;
+      for (let i = 0; i < cnt; i++) {
+        this.rain.push({
+          x: Math.random() * SCREEN_W,
+          y: Math.random() * SCREEN_H,
+          speed: tier === 0 ? 3.8 + Math.random() * 1.4 : tier === 1 ? 6.2 + Math.random() * 2.2 : 9.4 + Math.random() * 2.6,
+          len: tier === 0 ? 6 : tier === 1 ? 11 : 18,
+          tier,
+        });
+      }
+    });
+
+    // Deterministic organic puddles distributed across Stage 1 asphalt
+    for (let wx = 120; wx < 4420; wx += 185) {
+      const jitter = ((wx * 31) % 70) - 35;
+      const py = LANE_MIN_Y + 26 + ((wx * 17) % (LANE_MAX_Y - LANE_MIN_Y - 44));
+      this.puddles.push({
+        wx: wx + jitter,
+        y: py,
+        rx: 38 + ((wx * 13) % 34),
+        ry: 11 + ((wx * 7) % 8),
       });
+    }
+
+    this.bakeTextures();
+  }
+
+  private bakeTextures(): void {
+    if (typeof document === 'undefined') return;
+
+    // 1. Pre-bake weathered brick facade texture (128x128)
+    const brick = document.createElement('canvas');
+    brick.width = 128;
+    brick.height = 128;
+    const bctx = brick.getContext('2d');
+    if (bctx) {
+      bctx.fillStyle = '#1d141c'; // dark mortar base
+      bctx.fillRect(0, 0, 128, 128);
+      const shades = ['#38222a', '#442830', '#2e1b22', '#4d2e35', '#342028'];
+      let seed = 1337;
+      const rand = () => {
+        seed = (seed * 16807) % 2147483647;
+        return (seed - 1) / 2147483646;
+      };
+      for (let row = 0; row < 16; row++) {
+        const y = row * 8;
+        const offset = (row % 2) * 8;
+        for (let col = -1; col < 9; col++) {
+          const x = col * 16 + offset;
+          bctx.fillStyle = shades[Math.floor(rand() * shades.length)];
+          bctx.fillRect(x + 1, y + 1, 14, 6);
+          // Subtle top highlight / chipped wear
+          if (rand() > 0.65) {
+            bctx.fillStyle = 'rgba(255,220,200,0.08)';
+            bctx.fillRect(x + 2, y + 1, 10, 1);
+          }
+          if (rand() > 0.8) {
+            bctx.fillStyle = 'rgba(0,0,0,0.22)';
+            bctx.fillRect(x + 2, y + 5, 12, 2);
+          }
+        }
+      }
+      // Vertical rain grime streaks
+      for (let i = 0; i < 14; i++) {
+        const gx = Math.floor(rand() * 124);
+        bctx.fillStyle = 'rgba(8, 10, 18, 0.22)';
+        bctx.fillRect(gx, 0, 2 + Math.floor(rand() * 3), 128);
+      }
+      this.brickTile = brick;
+    }
+
+    // 2. Pre-bake gritty wet aggregate asphalt texture (256x160)
+    const asph = document.createElement('canvas');
+    asph.width = 256;
+    asph.height = 160;
+    const actx = asph.getContext('2d');
+    if (actx) {
+      const grad = actx.createLinearGradient(0, 0, 0, 160);
+      grad.addColorStop(0, '#1e2333');
+      grad.addColorStop(0.5, '#171c29');
+      grad.addColorStop(1, '#10141f');
+      actx.fillStyle = grad;
+      actx.fillRect(0, 0, 256, 160);
+
+      let seed = 4242;
+      const rand = () => {
+        seed = (seed * 16807) % 2147483647;
+        return (seed - 1) / 2147483646;
+      };
+      // Fine wet mineral aggregate speckle
+      for (let i = 0; i < 1800; i++) {
+        const x = Math.floor(rand() * 256);
+        const y = Math.floor(rand() * 160);
+        const bright = rand() > 0.52;
+        actx.fillStyle = bright
+          ? 'rgba(130, 155, 200, 0.09)'
+          : 'rgba(5, 7, 14, 0.25)';
+        actx.fillRect(x, y, 2, 1);
+      }
+      // Tar-patched asphalt cracks
+      actx.strokeStyle = 'rgba(8, 10, 18, 0.58)';
+      actx.lineWidth = 1;
+      for (let c = 0; c < 6; c++) {
+        let cx = Math.floor(rand() * 220) + 16;
+        let cy = Math.floor(rand() * 130) + 12;
+        actx.beginPath();
+        actx.moveTo(cx, cy);
+        for (let s = 0; s < 5; s++) {
+          cx += (rand() - 0.3) * 16;
+          cy += (rand() - 0.5) * 10;
+          actx.lineTo(cx, cy);
+        }
+        actx.stroke();
+      }
+      this.asphaltTile = asph;
     }
   }
 
@@ -36,117 +160,127 @@ export class PortlandRenderer {
     tick: number,
     lights: LightSource[]
   ): void {
-    // 1. Stormy PNW twilight sky gradient
-    const sky = ctx.createLinearGradient(0, 0, 0, 145);
-    sky.addColorStop(0, '#0a0f1f');
-    sky.addColorStop(0.55, '#16213e');
-    sky.addColorStop(1, '#263354');
+    // === LAYER 1: FAR SKY, CLOUDS, MT. HOOD, SKYLINE & ST. JOHNS BRIDGE (0.15x) ===
+    const sky = ctx.createLinearGradient(0, 0, 0, 198);
+    sky.addColorStop(0, '#070b17');
+    sky.addColorStop(0.5, '#131d38');
+    sky.addColorStop(1, '#233154');
     ctx.fillStyle = sky;
-    ctx.fillRect(0, 0, SCREEN_W, 155);
+    ctx.fillRect(0, 0, SCREEN_W, 206);
 
-    // Distant cloud bands
-    ctx.fillStyle = 'rgba(130, 165, 210, 0.08)';
-    for (let i = 0; i < 5; i++) {
-      const cx = ((i * 140 - cameraX * 0.06 - tick * 0.12) % (SCREEN_W + 180) + SCREEN_W + 180) % (SCREEN_W + 180) - 90;
-      ctx.fillRect(Math.round(cx), 16 + (i % 3) * 14, 96, 8);
-      ctx.fillRect(Math.round(cx) + 18, 12 + (i % 3) * 14, 60, 6);
+    // Drifting storm clouds
+    ctx.fillStyle = 'rgba(130, 165, 220, 0.08)';
+    for (let i = 0; i < 6; i++) {
+      const cx =
+        (((i * 155 - cameraX * 0.05 - tick * 0.14) % (SCREEN_W + 220)) +
+          SCREEN_W +
+          220) %
+          (SCREEN_W + 220) -
+        110;
+      ctx.fillRect(Math.round(cx), 22 + (i % 3) * 18, 128, 11);
+      ctx.fillRect(Math.round(cx) + 22, 16 + (i % 3) * 18, 82, 8);
     }
 
-    // 2. Far parallax: Mt. Hood silhouette & Portland skyline (0.15x)
     const farShift = Math.floor(cameraX * 0.15);
-    ctx.fillStyle = '#12192e';
-    // Distant Mt Hood peak
-    const hoodX = 360 - (farShift % 600);
+    // Distant Mt. Hood silhouette + moonlit snowcap
+    const hoodX = 480 - (farShift % 760);
+    ctx.fillStyle = '#10182d';
     ctx.beginPath();
-    ctx.moveTo(hoodX - 90, 130);
-    ctx.lineTo(hoodX, 54);
-    ctx.lineTo(hoodX + 95, 130);
+    ctx.moveTo(hoodX - 125, 172);
+    ctx.lineTo(hoodX, 68);
+    ctx.lineTo(hoodX + 130, 172);
     ctx.closePath();
     ctx.fill();
-    // Snow cap
-    ctx.fillStyle = 'rgba(190, 220, 255, 0.18)';
+    ctx.fillStyle = 'rgba(185, 220, 255, 0.16)';
     ctx.beginPath();
-    ctx.moveTo(hoodX - 24, 75);
-    ctx.lineTo(hoodX, 54);
-    ctx.lineTo(hoodX + 26, 77);
-    ctx.lineTo(hoodX + 8, 72);
-    ctx.lineTo(hoodX - 6, 80);
+    ctx.moveTo(hoodX - 34, 96);
+    ctx.lineTo(hoodX, 68);
+    ctx.lineTo(hoodX + 36, 98);
+    ctx.lineTo(hoodX + 12, 92);
+    ctx.lineTo(hoodX - 8, 102);
     ctx.closePath();
     ctx.fill();
 
-    // Skyline towers
-    ctx.fillStyle = '#0f1629';
-    for (let i = -1; i < 16; i++) {
-      const bx = i * 44 - (farShift % 44);
-      const h = 38 + ((i * 37) & 31);
-      ctx.fillRect(bx, 134 - h, 36, h);
-      // Warm glowing windows
-      ctx.fillStyle = 'rgba(248, 210, 110, 0.28)';
-      for (let wy = 134 - h + 6; wy < 126; wy += 9) {
-        for (let wx = bx + 5; wx < bx + 30; wx += 8) {
-          if (((wx * 13 + wy * 7) & 3) === 0) {
-            ctx.fillRect(wx, wy, 3, 4);
+    // Layered downtown Portland skyline
+    for (let i = -1; i < 18; i++) {
+      const bx = i * 48 - (farShift % 48);
+      const h = 48 + ((i * 43) & 47);
+      ctx.fillStyle = i % 2 === 0 ? '#0d1426' : '#121b33';
+      ctx.fillRect(bx, 180 - h, 42, h);
+      // Warm & cool lit office grids
+      for (let wy = 180 - h + 8; wy < 168; wy += 10) {
+        for (let wx = bx + 5; wx < bx + 36; wx += 9) {
+          const hash = (wx * 13 + wy * 7 + i * 5) & 7;
+          if (hash === 0 || hash === 3) {
+            ctx.fillStyle = hash === 0 ? 'rgba(255, 214, 115, 0.34)' : 'rgba(92, 225, 230, 0.25)';
+            ctx.fillRect(wx, wy, 4, 5);
           }
         }
       }
-      ctx.fillStyle = '#0f1629';
     }
 
-    // 3. Mid parallax: Pine trees + iconic St. Johns Bridge gothic green towers (0.45x)
-    const midShift = Math.floor(cameraX * 0.45);
-    // Evergreen ridge
-    ctx.fillStyle = '#112229';
-    for (let i = -1; i < 24; i++) {
-      const px = i * 26 - (midShift % 26);
-      const th = 22 + ((i * 19) % 16);
+    // Mid-far evergreen ridge & iconic St. Johns Bridge cathedral-green silhouette (0.40x)
+    const midShift = Math.floor(cameraX * 0.4);
+    ctx.fillStyle = '#0e1f26';
+    for (let i = -1; i < 28; i++) {
+      const px = i * 28 - (midShift % 28);
+      const th = 26 + ((i * 19) % 20);
       ctx.beginPath();
-      ctx.moveTo(px, 142);
-      ctx.lineTo(px + 13, 142 - th);
-      ctx.lineTo(px + 26, 142);
+      ctx.moveTo(px, 186);
+      ctx.lineTo(px + 14, 186 - th);
+      ctx.lineTo(px + 28, 186);
       ctx.closePath();
       ctx.fill();
     }
 
-    // St. Johns Bridge green gothic arches (appears prominently in mid/late stage)
-    const bridgeScreenX = 1120 - midShift;
-    if (bridgeScreenX > -280 && bridgeScreenX < SCREEN_W + 280) {
-      this.drawStJohnsBridge(ctx, bridgeScreenX);
+    const bridgeScreenX = 1480 - midShift;
+    if (bridgeScreenX > -380 && bridgeScreenX < SCREEN_W + 380) {
+      this.drawStJohnsBridge(ctx, bridgeScreenX, tick);
     }
 
-    // 4. Foreground Zone Architecture (1.0x world scroll)
+    // Subtle Layer 5 distant rain-mist separating skyline from streetfronts
+    const mistGrad = ctx.createLinearGradient(0, 120, 0, 194);
+    mistGrad.addColorStop(0, 'rgba(34, 50, 82, 0)');
+    mistGrad.addColorStop(1, 'rgba(38, 58, 92, 0.35)');
+    ctx.fillStyle = mistGrad;
+    ctx.fillRect(0, 120, SCREEN_W, 74);
+
+    // === LAYER 2: MID-GROUND GRITTY RAIN-SLICKED ARCHITECTURE (1.00x) ===
     this.drawStreetZones(ctx, cameraX, tick, lights);
 
-    // 5. Wet Asphalt Road + Sidewalk + Neon Reflections
-    this.drawRoadAndReflections(ctx, cameraX, tick, lights);
+    // === LAYER 3: PLAYABLE TEXTURED WET ASPHALT, GRATES, DEBRIS & PUDDLE REFLECTIONS ===
+    this.drawRoadAndPuddleReflections(ctx, cameraX, tick, lights);
   }
 
-  private drawStJohnsBridge(ctx: CanvasRenderingContext2D, baseX: number): void {
+  private drawStJohnsBridge(
+    ctx: CanvasRenderingContext2D,
+    baseX: number,
+    tick: number
+  ): void {
     ctx.save();
-    // Suspension cables
-    ctx.strokeStyle = 'rgba(72, 138, 122, 0.55)';
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = 'rgba(72, 148, 130, 0.58)';
+    ctx.lineWidth = 2.5;
     ctx.beginPath();
-    ctx.moveTo(baseX - 180, 126);
-    ctx.quadraticCurveTo(baseX - 90, 95, baseX, 24);
-    ctx.quadraticCurveTo(baseX + 110, 118, baseX + 220, 24);
-    ctx.quadraticCurveTo(baseX + 310, 95, baseX + 400, 126);
+    ctx.moveTo(baseX - 240, 168);
+    ctx.quadraticCurveTo(baseX - 120, 122, baseX, 26);
+    ctx.quadraticCurveTo(baseX + 145, 154, baseX + 290, 26);
+    ctx.quadraticCurveTo(baseX + 410, 122, baseX + 530, 168);
     ctx.stroke();
 
-    // Two cathedral-green gothic towers
-    [baseX, baseX + 220].forEach((tx) => {
-      ctx.fillStyle = '#2d6a5e';
-      ctx.fillRect(tx - 16, 22, 8, 124);
-      ctx.fillRect(tx + 8, 22, 8, 124);
-      // Gothic pointed arches
+    [baseX, baseX + 290].forEach((tx) => {
+      ctx.fillStyle = '#285e53';
+      ctx.fillRect(tx - 20, 24, 10, 162);
+      ctx.fillRect(tx + 10, 24, 10, 162);
       ctx.fillStyle = '#3a8475';
-      ctx.fillRect(tx - 14, 34, 28, 7);
-      ctx.fillRect(tx - 14, 72, 28, 7);
-      ctx.fillRect(tx - 6, 12, 12, 12);
-      // Spire
-      ctx.fillRect(tx - 2, 4, 4, 10);
-      // Tower beacon light
-      ctx.fillStyle = '#ff5468';
-      ctx.fillRect(tx - 1, 2, 2, 2);
+      ctx.fillRect(tx - 18, 42, 36, 9);
+      ctx.fillRect(tx - 18, 92, 36, 9);
+      ctx.fillRect(tx - 8, 12, 16, 15);
+      ctx.fillRect(tx - 2, 2, 4, 12);
+      // Blinking aviation beacon
+      if (Math.floor(tick / 24) % 2 === 0) {
+        ctx.fillStyle = '#ff4d6d';
+        ctx.fillRect(tx - 2, 0, 4, 4);
+      }
     });
     ctx.restore();
   }
@@ -157,283 +291,445 @@ export class PortlandRenderer {
     tick: number,
     lights: LightSource[]
   ): void {
-    const startX = Math.floor(cameraX / 160) * 160 - 160;
-    const endX = cameraX + SCREEN_W + 160;
+    const modW = 220;
+    const startX = Math.floor(cameraX / modW) * modW - modW;
+    const endX = cameraX + SCREEN_W + modW;
 
-    for (let wx = startX; wx <= endX; wx += 160) {
-      const sx = Math.round(wx - cameraX);
+    for (let wx = startX; wx <= endX; wx += modW) {
       if (wx < 0) continue;
+      const sx = Math.round(wx - cameraX);
+      const idx = Math.floor(wx / modW);
 
-      if (wx < 960) {
-        // ZONE 1: Burnside Street brick storefronts & neon signs
-        const idx = Math.floor(wx / 160);
-        const wallColor = idx % 2 === 0 ? '#2b1e28' : '#23202e';
-        ctx.fillStyle = wallColor;
-        ctx.fillRect(sx, 54, 156, 98);
-        // Roof trim
-        ctx.fillStyle = '#18131d';
-        ctx.fillRect(sx, 50, 156, 6);
-        // Brick bands
-        ctx.fillStyle = 'rgba(0,0,0,0.18)';
-        for (let by = 60; by < 146; by += 10) {
-          ctx.fillRect(sx + 2, by, 152, 1);
+      if (wx < 1320) {
+        // ZONE 1: BURNSIDE STREET — weathered brick, recessed alleys, fire escapes, condensation bar windows!
+        const alleyW = idx % 2 === 1 ? 34 : 0;
+        const bldgW = modW - alleyW;
+
+        // Recessed Dark Alleyway with Dumpster & Steam Vent!
+        if (alleyW > 0) {
+          ctx.fillStyle = '#0c0f1a';
+          ctx.fillRect(sx + bldgW, 64, alleyW, 134);
+          // Back alley brick & dumpster silhouette
+          ctx.fillStyle = '#182421';
+          ctx.fillRect(sx + bldgW + 4, 162, 24, 24);
+          ctx.fillStyle = '#0e1614';
+          ctx.fillRect(sx + bldgW + 3, 159, 26, 4);
+          // Rising alley steam wisps
+          ctx.fillStyle = 'rgba(180, 210, 240, 0.12)';
+          const stY = 148 - ((tick * 0.6 + idx * 17) % 38);
+          ctx.fillRect(sx + bldgW + 10, Math.round(stY), 12, 18);
         }
-        // Awning
-        ctx.fillStyle = idx % 2 === 0 ? '#782438' : '#1f5361';
-        ctx.fillRect(sx + 8, 96, 140, 11);
-        // Storefront glowing window
-        ctx.fillStyle = '#253954';
-        ctx.fillRect(sx + 16, 110, 56, 36);
-        ctx.fillStyle = '#f5c242';
-        ctx.fillRect(sx + 20, 114, 48, 28);
-        ctx.fillStyle = 'rgba(26, 20, 42, 0.55)';
-        ctx.fillRect(sx + 20, 126, 48, 16);
-        // Door
-        ctx.fillStyle = '#171420';
-        ctx.fillRect(sx + 92, 110, 28, 42);
-        ctx.fillStyle = '#5ce1e6';
-        ctx.fillRect(sx + 96, 114, 20, 16);
 
-        // Neon signs
-        const signs = ['BURNSIDE', 'CRAFT BREW', 'VINYL BAR', 'ARCADE', 'ESPRESSO', 'DONUTS'];
-        const neonColors = ['#ff4d8d', '#f5c242', '#5ce1e6', '#88ff66', '#ff8c42', '#ff66cc'];
+        // Textured Weathered Brick Facade (from pre-baked offscreen tile!)
+        if (this.brickTile) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(sx, 58, bldgW, 140);
+          ctx.clip();
+          ctx.drawImage(this.brickTile, sx, 58);
+          ctx.drawImage(this.brickTile, sx + 128, 58);
+          ctx.drawImage(this.brickTile, sx, 186);
+          ctx.restore();
+        } else {
+          ctx.fillStyle = '#2b1c24';
+          ctx.fillRect(sx, 58, bldgW, 140);
+        }
+        // Subtle per-building color tint so adjacent blocks feel distinct
+        ctx.fillStyle =
+          idx % 3 === 0
+            ? 'rgba(30, 14, 24, 0.25)'
+            : idx % 3 === 1
+              ? 'rgba(14, 26, 36, 0.3)'
+              : 'rgba(38, 28, 16, 0.22)';
+        ctx.fillRect(sx, 58, bldgW, 140);
+
+        // Cornice & Rooftop parapet
+        ctx.fillStyle = '#15121d';
+        ctx.fillRect(sx, 52, bldgW, 9);
+        ctx.fillStyle = '#383047';
+        ctx.fillRect(sx, 59, bldgW, 2);
+
+        // Drainpipe down left edge
+        ctx.fillStyle = '#222a38';
+        ctx.fillRect(sx + 4, 61, 4, 136);
+        ctx.fillStyle = '#48556e';
+        ctx.fillRect(sx + 5, 61, 1, 136);
+
+        // Upper-story apartment windows + Wrought-Iron Fire Escape!
+        for (let uw = 0; uw < 2; uw++) {
+          const uwx = sx + 22 + uw * 74;
+          ctx.fillStyle = '#121622';
+          ctx.fillRect(uwx, 72, 34, 34);
+          ctx.fillStyle = (idx + uw) % 2 === 0 ? 'rgba(245, 198, 108, 0.34)' : 'rgba(62, 92, 135, 0.32)';
+          ctx.fillRect(uwx + 3, 75, 28, 28);
+          ctx.fillStyle = '#1b2030';
+          ctx.fillRect(uwx + 16, 75, 2, 28);
+          ctx.fillRect(uwx + 3, 88, 28, 2);
+        }
+        // Wrought-iron fire escape balcony & diagonal stairs
+        if (idx % 2 === 0) {
+          ctx.strokeStyle = '#121621';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(sx + 16, 98, 118, 14);
+          ctx.beginPath();
+          ctx.moveTo(sx + 30, 112);
+          ctx.lineTo(sx + 74, 136);
+          ctx.stroke();
+          for (let bar = 24; bar < 130; bar += 10) {
+            ctx.fillStyle = '#141926';
+            ctx.fillRect(sx + bar, 98, 2, 14);
+          }
+        }
+
+        // Corrugated / Striped Rain-Dripping Awning
+        const awnCol = idx % 2 === 0 ? '#781f32' : '#1b5463';
+        const awnAlt = idx % 2 === 0 ? '#541523' : '#123945';
+        for (let st = 0; st < bldgW - 20; st += 12) {
+          ctx.fillStyle = (st / 12) % 2 === 0 ? awnCol : awnAlt;
+          ctx.fillRect(sx + 10 + st, 124, 12, 14);
+        }
+        ctx.fillStyle = 'rgba(0,0,0,0.38)';
+        ctx.fillRect(sx + 10, 138, bldgW - 20, 4);
+
+        // Detailed Storefront Bar / Vinyl Window (warm interior silhouettes + glass condensation!)
+        ctx.fillStyle = '#121521';
+        ctx.fillRect(sx + 16, 144, 88, 48);
+        const winGrad = ctx.createLinearGradient(0, 146, 0, 190);
+        winGrad.addColorStop(0, '#ffd470');
+        winGrad.addColorStop(0.55, '#c97b36');
+        winGrad.addColorStop(1, '#3d2424');
+        ctx.fillStyle = winGrad;
+        ctx.fillRect(sx + 19, 147, 82, 42);
+        // Interior hanging bar lamps & bottle/booth silhouettes
+        ctx.fillStyle = 'rgba(24, 16, 28, 0.72)';
+        ctx.fillRect(sx + 19, 172, 82, 17); // bar counter silhouette
+        ctx.fillRect(sx + 32, 162, 6, 10);
+        ctx.fillRect(sx + 44, 160, 5, 12);
+        ctx.fillRect(sx + 76, 158, 12, 14); // patron silhouette
+        // Vertical glass condensation streaks & specular pane line
+        ctx.fillStyle = 'rgba(200, 235, 255, 0.22)';
+        ctx.fillRect(sx + 26, 147, 2, 40);
+        ctx.fillRect(sx + 68, 147, 3, 38);
+        ctx.fillRect(sx + 89, 147, 2, 42);
+
+        // Recessed Bar Entrance Door with glowing OPEN sign
+        ctx.fillStyle = '#12141f';
+        ctx.fillRect(sx + 118, 144, 42, 54);
+        ctx.fillStyle = '#243a54';
+        ctx.fillRect(sx + 123, 149, 32, 24);
+        ctx.fillStyle = '#ff4d8d';
+        ctx.fillRect(sx + 129, 157, 20, 7);
+
+        // Mounted Glass-Tube Neon Sign with Metal Backing Frame & Organic Flicker!
+        const signs = ['BURNSIDE', 'CRAFT BREW', 'VINYL BAR', 'ARCADE', 'ROASTERS', 'DONUTS'];
+        const cols = ['#ff4d8d', '#f5c242', '#5ce1e6', '#88ff66', '#ff8c42', '#ff66cc'];
         const label = signs[idx % signs.length];
-        const col = neonColors[idx % neonColors.length];
-        const flicker = Math.sin(tick * 0.14 + idx * 2.1) > -0.88 ? 1 : 0.35;
+        const col = cols[idx % cols.length];
+        const flicker = Math.sin(tick * 0.16 + idx * 2.3) > -0.9 ? 1 : 0.3;
 
         ctx.save();
-        ctx.fillStyle = '#10121f';
-        ctx.fillRect(sx + 24, 64, 108, 22);
-        ctx.strokeStyle = col;
+        ctx.fillStyle = '#0c0f1a';
+        ctx.fillRect(sx + 26, 94, 136, 26);
+        ctx.strokeStyle = '#2d374d';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(sx + 26, 94, 136, 26);
         ctx.globalAlpha = flicker;
-        ctx.lineWidth = 1.5;
-        ctx.strokeRect(sx + 25.5, 65.5, 105, 19);
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 2;
+        ctx.strokeRect(sx + 29, 97, 130, 20);
         ctx.fillStyle = col;
-        ctx.font = 'bold 10px monospace';
+        ctx.font = 'bold 13px monospace';
         ctx.textAlign = 'center';
-        ctx.fillText(label, sx + 78, 79);
+        ctx.fillText(label, sx + 94, 112);
         ctx.restore();
 
         lights.push({
-          x: wx + 78,
-          y: 78,
-          radius: 75,
+          x: wx + 94,
+          y: 108,
+          radius: 120,
           color: col,
-          intensity: 0.24 * flicker,
+          intensity: 0.3 * flicker,
+          reflectInPuddles: true,
         });
-      } else if (wx < 1760) {
-        // ZONE 2: Portland Food Cart Pods
-        const idx = Math.floor((wx - 960) / 160);
-        // Back fence & glowing fairy string lights
-        ctx.fillStyle = '#1c1824';
-        ctx.fillRect(sx, 86, 160, 66);
-        // String light cable
-        ctx.strokeStyle = '#333b52';
-        ctx.lineWidth = 1;
+      } else if (wx < 2420) {
+        // ZONE 2: PORTLAND FOOD CART PODS — weathered plank fence, Edison string bulbs, detailed trailers!
+        ctx.fillStyle = '#1b1621';
+        ctx.fillRect(sx, 112, modW, 86);
+        // Wooden fence planks
+        ctx.fillStyle = '#2a2229';
+        for (let fp = 0; fp < modW; fp += 14) ctx.fillRect(sx + fp, 114, 12, 82);
+        // Overhead Edison string light cable & warm bulbs
+        ctx.strokeStyle = '#333c52';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(sx, 94);
+        ctx.quadraticCurveTo(sx + modW / 2, 116, sx + modW, 94);
+        ctx.stroke();
+        for (let b = 0; b < 6; b++) {
+          const bx = sx + 18 + b * 36;
+          const by = 100 + Math.sin((b / 5) * Math.PI) * 11;
+          ctx.fillStyle = b % 2 === 0 ? '#ffe07d' : '#ff9f5a';
+          ctx.fillRect(bx - 2, by - 2, 4, 4);
+        }
+
+        // Food Cart Trailer with stainless hood, steam & awning
+        const cartColors = ['#b8334e', '#227568', '#c47621', '#4452a6', '#a83677'];
+        const cartNames = ['VOODOO DONUTS', 'KOMBUCHA POD', 'NORDIC TACOS', 'ROAST & RAGE', 'HOT POLSER'];
+        ctx.fillStyle = '#0c0f18';
+        ctx.fillRect(sx + 20, 116, 178, 76);
+        ctx.fillStyle = cartColors[idx % cartColors.length];
+        ctx.fillRect(sx + 22, 118, 174, 72);
+        ctx.fillStyle = '#e5edf7';
+        ctx.fillRect(sx + 22, 118, 174, 16);
+        // Glowing order window & stainless counter
+        ctx.fillStyle = '#fff0b3';
+        ctx.fillRect(sx + 44, 140, 96, 30);
+        ctx.fillStyle = 'rgba(26, 20, 32, 0.5)';
+        ctx.fillRect(sx + 44, 158, 96, 12);
+        ctx.fillStyle = '#252c3d';
+        ctx.fillRect(sx + 38, 170, 108, 6);
+        // Tires
+        ctx.fillStyle = '#0b0e16';
+        ctx.fillRect(sx + 40, 184, 22, 14);
+        ctx.fillRect(sx + 154, 184, 22, 14);
+        ctx.fillStyle = '#141826';
+        ctx.font = 'bold 10px monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(cartNames[idx % cartNames.length], sx + 109, 130);
+
+        lights.push({
+          x: wx + 92,
+          y: 154,
+          radius: 112,
+          color: '#ffd166',
+          intensity: 0.3,
+          reflectInPuddles: true,
+        });
+      } else if (wx < 3520) {
+        // ZONE 3: UNDER ST. JOHNS BRIDGE — massive weathered concrete piers & cathedral-green riveted steel girders!
+        ctx.fillStyle = '#152026';
+        ctx.fillRect(sx, 58, modW, 140);
+        ctx.fillStyle = '#29373f';
+        ctx.fillRect(sx + 22, 58, 58, 140);
+        ctx.fillStyle = '#1e2a30';
+        ctx.fillRect(sx + 34, 78, 34, 120);
+        // Steel cross-trusses
+        ctx.fillStyle = '#28594f';
+        ctx.fillRect(sx, 56, modW, 16);
+        ctx.strokeStyle = '#3c8072';
+        ctx.lineWidth = 3;
         ctx.beginPath();
         ctx.moveTo(sx, 72);
-        ctx.quadraticCurveTo(sx + 80, 88, sx + 160, 72);
-        ctx.stroke();
-        // Warm string bulbs
-        for (let b = 0; b < 5; b++) {
-          const bx = sx + 16 + b * 32;
-          const by = 77 + Math.sin((b / 4) * Math.PI) * 7;
-          ctx.fillStyle = b % 2 === 0 ? '#ffe07d' : '#ff9966';
-          ctx.fillRect(bx - 1, by - 1, 3, 3);
-        }
-
-        // Food Cart Trailer
-        const cartColors = ['#d94a64', '#2c8c7c', '#d98a2b', '#5260b8', '#c44b8f'];
-        const cartNames = ['VOODOO DONUTS', 'KOMBUCHA POD', 'NORDIC TACOS', 'ROAST & RAGE', 'HOT PØLSER'];
-        ctx.fillStyle = cartColors[idx % cartColors.length];
-        ctx.fillRect(sx + 18, 92, 122, 54);
-        ctx.fillStyle = '#e8eef7';
-        ctx.fillRect(sx + 18, 92, 122, 12);
-        // Service window
-        ctx.fillStyle = '#fff1b8';
-        ctx.fillRect(sx + 34, 108, 66, 22);
-        // Counter shelf
-        ctx.fillStyle = '#202636';
-        ctx.fillRect(sx + 30, 130, 74, 4);
-        // Wheels
-        ctx.fillStyle = '#0d1018';
-        ctx.fillRect(sx + 32, 142, 16, 10);
-        ctx.fillRect(sx + 108, 142, 16, 10);
-        // Cart signage
-        ctx.fillStyle = '#141826';
-        ctx.font = 'bold 8px monospace';
-        ctx.textAlign = 'center';
-        ctx.fillText(cartNames[idx % cartNames.length], sx + 79, 101);
-
-        lights.push({
-          x: wx + 68,
-          y: 118,
-          radius: 72,
-          color: '#ffd166',
-          intensity: 0.25,
-        });
-      } else if (wx < 2560) {
-        // ZONE 3: Under the St. Johns Bridge (concrete piers & steel girders)
-        ctx.fillStyle = '#1a252b';
-        ctx.fillRect(sx, 48, 160, 104);
-        // Heavy concrete gothic pillar
-        ctx.fillStyle = '#2a383f';
-        ctx.fillRect(sx + 16, 48, 42, 104);
-        ctx.fillStyle = '#1f2b31';
-        ctx.fillRect(sx + 24, 62, 26, 90);
-        // Steel overhead cross-trusses
-        ctx.fillStyle = '#2b5950';
-        ctx.fillRect(sx, 46, 160, 12);
-        ctx.strokeStyle = '#3b7a6d';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(sx, 58);
-        ctx.lineTo(sx + 80, 46);
-        ctx.lineTo(sx + 160, 58);
+        ctx.lineTo(sx + modW / 2, 56);
+        ctx.lineTo(sx + modW, 72);
         ctx.stroke();
 
-        // Streetlamp / sodium vapor glow
-        ctx.fillStyle = '#37474f';
-        ctx.fillRect(sx + 120, 74, 4, 78);
+        // Warm sodium-vapor cobrahead streetlamp
+        ctx.fillStyle = '#33424a';
+        ctx.fillRect(sx + 166, 94, 6, 104);
         ctx.fillStyle = '#ffbb55';
-        ctx.fillRect(sx + 112, 74, 14, 4);
+        ctx.fillRect(sx + 154, 94, 20, 5);
 
         lights.push({
-          x: wx + 118,
-          y: 80,
-          radius: 85,
+          x: wx + 164,
+          y: 102,
+          radius: 128,
           color: '#ffaa44',
-          intensity: 0.22,
+          intensity: 0.32,
+          reflectInPuddles: true,
         });
       } else {
-        // ZONE 4: Willamette Waterfront Boss Arena
-        // River water behind railing
-        const riverGrad = ctx.createLinearGradient(0, 96, 0, 148);
-        riverGrad.addColorStop(0, '#0f1c30');
-        riverGrad.addColorStop(1, '#162b46');
+        // ZONE 4: WILLAMETTE WATERFRONT BOSS ARENA
+        const riverGrad = ctx.createLinearGradient(0, 124, 0, 198);
+        riverGrad.addColorStop(0, '#0d192b');
+        riverGrad.addColorStop(1, '#162d4a');
         ctx.fillStyle = riverGrad;
-        ctx.fillRect(sx, 96, 160, 56);
+        ctx.fillRect(sx, 124, modW, 74);
 
-        // Shimmering river neon reflections
-        ctx.fillStyle = 'rgba(92, 225, 230, 0.24)';
-        for (let r = 0; r < 6; r++) {
-          const rx = sx + ((r * 29 + Math.floor(tick * 0.4)) % 140);
-          ctx.fillRect(rx, 104 + r * 7, 16 + (r % 3) * 6, 2);
+        // Shimmering neon reflections across the Willamette River
+        for (let r = 0; r < 8; r++) {
+          const rx = sx + ((r * 34 + Math.floor(tick * 0.5)) % (modW - 24));
+          ctx.fillStyle = r % 2 === 0 ? 'rgba(92, 225, 230, 0.28)' : 'rgba(255, 77, 109, 0.24)';
+          ctx.fillRect(rx, 134 + r * 8, 22 + (r % 3) * 8, 2);
         }
 
-        // Waterfront iron railing & lampposts
-        ctx.fillStyle = '#1b2638';
-        ctx.fillRect(sx, 134, 160, 4);
-        ctx.fillRect(sx, 144, 160, 8);
-        for (let p = 0; p < 160; p += 20) {
-          ctx.fillRect(sx + p, 134, 3, 14);
-        }
+        // Waterfront iron balustrade
+        ctx.fillStyle = '#182336';
+        ctx.fillRect(sx, 174, modW, 5);
+        ctx.fillRect(sx, 188, modW, 10);
+        for (let p = 0; p < modW; p += 22) ctx.fillRect(sx + p, 174, 4, 18);
 
-        // Iconic "PORTLAND OREGON" neon riverfront sign around wx=2880
-        if (wx === 2880) {
-          ctx.fillStyle = '#161b2e';
-          ctx.fillRect(sx + 10, 44, 140, 46);
+        // Iconic glowing "PORTLAND WATERFRONT" landmark neon sign
+        if (idx === 17) {
+          ctx.fillStyle = '#121729';
+          ctx.fillRect(sx + 14, 56, 192, 62);
           ctx.strokeStyle = '#ff4d6d';
-          ctx.lineWidth = 2;
-          ctx.strokeRect(sx + 12, 46, 136, 42);
+          ctx.lineWidth = 2.5;
+          ctx.strokeRect(sx + 17, 59, 186, 56);
           ctx.fillStyle = '#fff5f7';
-          ctx.font = 'bold 12px monospace';
+          ctx.font = 'bold 18px monospace';
           ctx.textAlign = 'center';
-          ctx.fillText('PORTLAND', sx + 80, 65);
+          ctx.fillText('PORTLAND', sx + 110, 84);
           ctx.fillStyle = '#5ce1e6';
-          ctx.font = 'bold 9px monospace';
-          ctx.fillText('WATERFRONT', sx + 80, 80);
+          ctx.font = 'bold 11px monospace';
+          ctx.fillText('WATERFRONT', sx + 110, 104);
 
           lights.push({
-            x: wx + 80,
-            y: 66,
-            radius: 120,
+            x: wx + 110,
+            y: 86,
+            radius: 175,
             color: '#ff4d6d',
-            intensity: 0.3,
+            intensity: 0.36,
+            reflectInPuddles: true,
           });
         }
       }
     }
   }
 
-  private drawRoadAndReflections(
+  private drawRoadAndPuddleReflections(
     ctx: CanvasRenderingContext2D,
     cameraX: number,
     tick: number,
     lights: LightSource[]
   ): void {
-    // Sidewalk strip
-    ctx.fillStyle = '#363b4d';
-    ctx.fillRect(0, 146, SCREEN_W, 14);
-    ctx.fillStyle = '#4e556e';
-    ctx.fillRect(0, 146, SCREEN_W, 2);
-    // Sidewalk curb cracks
-    ctx.fillStyle = '#252938';
-    const curbOff = Math.floor(cameraX) % 36;
-    for (let cx = -curbOff; cx < SCREEN_W; cx += 36) {
-      ctx.fillRect(cx, 146, 2, 14);
+    // Granite Sidewalk Strip with wet curb bevel & seams
+    ctx.fillStyle = '#333a4f';
+    ctx.fillRect(0, 192, SCREEN_W, 15);
+    ctx.fillStyle = '#525c78';
+    ctx.fillRect(0, 192, SCREEN_W, 2);
+    ctx.fillStyle = '#1c202e';
+    ctx.fillRect(0, 205, SCREEN_W, 3);
+    const curbOff = Math.floor(cameraX) % 48;
+    for (let cx = -curbOff; cx < SCREEN_W; cx += 48) {
+      ctx.fillRect(cx, 192, 2, 15);
     }
 
-    // Wet asphalt street (walkable belt)
-    const roadGrad = ctx.createLinearGradient(0, LANE_MIN_Y, 0, SCREEN_H);
-    roadGrad.addColorStop(0, '#1e2230');
-    roadGrad.addColorStop(0.55, '#171b27');
-    roadGrad.addColorStop(1, '#10131d');
-    ctx.fillStyle = roadGrad;
-    ctx.fillRect(0, LANE_MIN_Y, SCREEN_W, SCREEN_H - LANE_MIN_Y);
-
-    // Dashed yellow center lane lines
-    ctx.fillStyle = 'rgba(245, 194, 66, 0.36)';
-    const dashOff = Math.floor(cameraX) % 64;
-    for (let dx = -dashOff; dx < SCREEN_W; dx += 64) {
-      ctx.fillRect(dx, Math.round((LANE_MIN_Y + LANE_MAX_Y) / 2), 34, 3);
+    // Playable Wet Textured Asphalt (tiled from pre-baked aggregate grain canvas!)
+    if (this.asphaltTile) {
+      const tileOff = Math.floor(cameraX) % 256;
+      for (let tx = -tileOff; tx < SCREEN_W; tx += 256) {
+        ctx.drawImage(this.asphaltTile, tx, LANE_MIN_Y);
+      }
+    } else {
+      ctx.fillStyle = '#171c29';
+      ctx.fillRect(0, LANE_MIN_Y, SCREEN_W, SCREEN_H - LANE_MIN_Y);
     }
 
-    // Wet puddles reflecting neon lights above!
-    for (const light of lights) {
-      if (light.screenSpace) continue;
-      const sx = light.x - cameraX;
-      if (sx < -90 || sx > SCREEN_W + 90) continue;
-      const reflGrad = ctx.createRadialGradient(
-        sx,
-        204,
-        4,
-        sx,
-        204,
-        light.radius * 0.75
-      );
-      reflGrad.addColorStop(0, light.color);
-      reflGrad.addColorStop(1, 'rgba(0,0,0,0)');
+    // Worn faded yellow double-dashed center lane markings
+    const dashOff = Math.floor(cameraX) % 88;
+    const midRoadY = Math.round((LANE_MIN_Y + LANE_MAX_Y) / 2);
+    ctx.fillStyle = 'rgba(235, 185, 58, 0.34)';
+    for (let dx = -dashOff; dx < SCREEN_W; dx += 88) {
+      ctx.fillRect(dx, midRoadY - 2, 44, 3);
+      ctx.fillRect(dx + 4, midRoadY + 3, 38, 2);
+    }
+
+    // Sunken Cast-Iron Storm Drain Grates & Scattered Street Debris along gutter
+    const grateOff = Math.floor(cameraX) % 320;
+    for (let gx = -grateOff + 80; gx < SCREEN_W + 60; gx += 320) {
+      ctx.fillStyle = '#0c0f17';
+      ctx.fillRect(gx, LANE_MIN_Y + 4, 32, 11);
+      ctx.fillStyle = '#384357';
+      for (let sl = 3; sl < 30; sl += 5) ctx.fillRect(gx + sl, LANE_MIN_Y + 5, 2, 9);
+      // Scattered wet leaves & flyers near curb
+      ctx.fillStyle = '#8a4c24';
+      ctx.fillRect(gx + 54, LANE_MIN_Y + 8, 5, 3);
+      ctx.fillStyle = '#cfd8e8';
+      ctx.fillRect(gx + 148, LANE_MIN_Y + 6, 7, 4);
+    }
+
+    // === MASKED ORGANIC PUDDLE REFLECTION PASS ===
+    for (const p of this.puddles) {
+      const sx = Math.round(p.wx - cameraX);
+      if (sx + p.rx < -20 || sx - p.rx > SCREEN_W + 20) continue;
+
       ctx.save();
-      ctx.globalAlpha = light.intensity * 0.48;
+      // Irregular organic puddle silhouette clip
+      ctx.beginPath();
+      ctx.ellipse(sx, p.y, p.rx, p.ry, 0, 0, Math.PI * 2);
+      ctx.ellipse(sx + p.rx * 0.45, p.y + 3, p.rx * 0.55, p.ry * 0.72, 0.15, 0, Math.PI * 2);
+      ctx.clip();
+
+      // Deep glossy wet puddle base
+      ctx.fillStyle = 'rgba(8, 12, 24, 0.72)';
+      ctx.fillRect(sx - p.rx - 10, p.y - p.ry - 4, p.rx * 2.5, p.ry * 2.5);
+
+      // Render vertically mirrored, horizontally ripple-shimmered neon light reflections strictly inside puddle!
       ctx.globalCompositeOperation = 'lighter';
-      ctx.fillStyle = reflGrad;
-      ctx.fillRect(sx - light.radius, LANE_MIN_Y, light.radius * 2, SCREEN_H - LANE_MIN_Y);
+      for (const light of lights) {
+        if (light.screenSpace || !light.reflectInPuddles) continue;
+        const lx = light.x - cameraX;
+        if (Math.abs(lx - sx) > light.radius + p.rx) continue;
+
+        const stripCount = 7;
+        for (let st = 0; st < stripCount; st++) {
+          const sy = p.y - p.ry + (st / stripCount) * (p.ry * 2.1);
+          const ripple = Math.sin(sy * 0.7 + tick * 0.24 + st) * 4.5;
+          const distFade = Math.max(0, 1 - Math.abs(lx - sx) / (light.radius + p.rx));
+          ctx.globalAlpha = light.intensity * distFade * 0.58;
+          ctx.fillStyle = light.color;
+          ctx.fillRect(
+            Math.round(lx - 26 + ripple),
+            Math.round(sy),
+            52 - st * 3,
+            2
+          );
+        }
+      }
+      ctx.restore();
+
+      // Subtle glossy puddle rim glint
+      ctx.save();
+      ctx.strokeStyle = 'rgba(155, 200, 240, 0.16)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.ellipse(sx, p.y, p.rx, p.ry, 0, Math.PI * 1.1, Math.PI * 1.9);
+      ctx.stroke();
       ctx.restore();
     }
 
-    // Foreground curb strip at very bottom
-    ctx.fillStyle = '#0c0f18';
-    ctx.fillRect(0, LANE_MAX_Y + 8, SCREEN_W, SCREEN_H - (LANE_MAX_Y + 8));
-
-    // Rain splash ripples on wet pavement
-    ctx.fillStyle = 'rgba(170, 225, 255, 0.25)';
-    for (let i = 0; i < 14; i++) {
-      const rx = ((i * 97 + tick * 3) % SCREEN_W);
-      const ry = LANE_MIN_Y + 6 + ((i * 41 + Math.floor(tick / 4) * 19) % (LANE_MAX_Y - LANE_MIN_Y - 8));
-      ctx.fillRect(rx, ry, 4, 1);
-    }
+    // Bottom foreground asphalt edge
+    ctx.fillStyle = '#090c14';
+    ctx.fillRect(0, LANE_MAX_Y + 10, SCREEN_W, SCREEN_H - (LANE_MAX_Y + 10));
   }
 
-  public drawRainAndLighting(
+  public drawSplashRings(
+    ctx: CanvasRenderingContext2D,
+    splashes: SplashRing[],
+    cameraX: number
+  ): void {
+    ctx.save();
+    ctx.lineWidth = 1;
+    for (const sp of splashes) {
+      if (!sp.active) continue;
+      const sx = Math.round(sp.x - cameraX);
+      if (sx < -10 || sx > SCREEN_W + 10) continue;
+      const prog = 1 - sp.life / sp.maxLife;
+      const r = 1.5 + prog * sp.maxRadius;
+      ctx.strokeStyle = `rgba(180, 225, 255, ${((1 - prog) * 0.42).toFixed(2)})`;
+      ctx.beginPath();
+      ctx.ellipse(sx, Math.round(sp.y), r, r * 0.38, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  /**
+   * Layer 4 (1.30x foreground passing occluders) + Layer 5 (2D neon lighting glow & 3-speed parallax rain).
+   */
+  public drawForegroundAndLighting(
     ctx: CanvasRenderingContext2D,
     cameraX: number,
-    lights: LightSource[]
+    lights: LightSource[],
+    showForegroundPoles = true
   ): void {
-    // Crisp additive 2D lighting pass (neon signs, Norse specials, gunfire, frost glow)
+    // Additive 2D light pool pass
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
-    for (const light of lights) {
+    const maxLights = Math.min(16, lights.length);
+    for (let i = 0; i < maxLights; i++) {
+      const light = lights[i];
       const sx = light.screenSpace ? light.x : light.x - cameraX;
       if (sx < -light.radius || sx > SCREEN_W + light.radius) continue;
       const g = ctx.createRadialGradient(sx, light.y, 2, sx, light.y, light.radius);
@@ -447,23 +743,51 @@ export class PortlandRenderer {
     }
     ctx.restore();
 
-    // Slanted pouring Portland rain
+    // 3-Strata Multi-Speed Angled Parallax Rain
     ctx.save();
-    ctx.strokeStyle = 'rgba(175, 220, 255, 0.32)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    for (const drop of this.rain) {
-      drop.x -= drop.speed * 0.34;
-      drop.y += drop.speed;
-      if (drop.y > SCREEN_H) {
-        drop.y = -10;
-        drop.x = Math.random() * (SCREEN_W + 60);
+    for (let t = 0; t < 3; t++) {
+      ctx.strokeStyle =
+        t === 0
+          ? 'rgba(155, 198, 240, 0.16)'
+          : t === 1
+            ? 'rgba(178, 224, 255, 0.30)'
+            : 'rgba(215, 242, 255, 0.42)';
+      ctx.lineWidth = t === 2 ? 1.4 : 1;
+      ctx.beginPath();
+      for (const drop of this.rain) {
+        if (drop.tier !== t) continue;
+        drop.x -= drop.speed * 0.32;
+        drop.y += drop.speed;
+        if (drop.y > SCREEN_H) {
+          drop.y = -16;
+          drop.x = Math.random() * (SCREEN_W + 90);
+        }
+        if (drop.x < -16) drop.x += SCREEN_W + 80;
+        ctx.moveTo(drop.x, drop.y);
+        ctx.lineTo(drop.x - drop.len * 0.32, drop.y + drop.len);
       }
-      if (drop.x < -10) drop.x += SCREEN_W + 40;
-      ctx.moveTo(drop.x, drop.y);
-      ctx.lineTo(drop.x - drop.len * 0.34, drop.y + drop.len);
+      ctx.stroke();
     }
-    ctx.stroke();
     ctx.restore();
+
+    // Layer 4: Fast-Passing Silhouetted Burnside Streetlamps & Poster Utility Poles (1.30x parallax!)
+    if (showForegroundPoles) {
+      const fgSpacing = 440;
+      const fgShift = Math.floor(cameraX * 1.3) % fgSpacing;
+      ctx.save();
+      for (let fx = -fgShift + 380; fx < SCREEN_W + 120; fx += fgSpacing) {
+        // Dark silhouetted wooden utility pole / ornate cast-iron post
+        ctx.fillStyle = 'rgba(7, 10, 18, 0.84)';
+        ctx.fillRect(fx, 0, 12, SCREEN_H);
+        // Cross-arm & hanging power line
+        ctx.fillRect(fx - 14, 52, 40, 5);
+        // Stapled indie gig poster accent on foreground pole
+        ctx.fillStyle = 'rgba(245, 194, 66, 0.35)';
+        ctx.fillRect(fx + 2, 255, 8, 12);
+        ctx.fillStyle = 'rgba(255, 77, 141, 0.32)';
+        ctx.fillRect(fx + 1, 274, 9, 10);
+      }
+      ctx.restore();
+    }
   }
 }

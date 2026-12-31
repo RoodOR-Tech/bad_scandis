@@ -60,7 +60,7 @@ The v0.1 proof-of-concept validated the core 60 Hz loop, Norse movesets, and por
 
 ## 3. Playable Characters & Norse-Infused Kits
 
-| Stat / Trait | Player 1: You (*Odin's Marksman*) | Player 2: Ant (*El Monstro Von Huginstein*) |
+| Stat / Trait | Player 1: You (*Odin's Marksman*) | Player 2: **El Monstro** (*Ant — Von Huginstein*) |
 | :--- | :--- | :--- |
 | **Build & Likeness** | 6'0", ~200 lbs (rangy, tactical stance). Dark brown swept-back hair, thin dark-rimmed rectangular glasses, neatly trimmed full dark-brown beard & mustache, olive-green jacket with gold Norse rune collar trim over burnt-orange tee. | 5'10", ~200 lbs (coiled, broad-shouldered brawler). Short sleek black side-parted hair, clean-shaven jaw with light stubble & confident grin, sleeveless charcoal/crimson leather biker vest with cyan Thor bolt pin over olive tee. |
 | **Mythic Motif** | Odin & the Einherjar (Precision, Ravens, Spear) | Thor & Berserkers (Thunder, Iron, Frost) |

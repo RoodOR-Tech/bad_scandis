@@ -395,4 +395,29 @@ export class SoundEngine {
     osc.start(now);
     osc.stop(now + 0.45);
   }
+
+  public playGoChime(): void {
+    if (!this.ctx || !this.sfxGain || this.muted) return;
+    // Iconic 2-tone arcade GO! chime (G5 -> C6)
+    this.playSynthNote(79, 0.11, 'square', 0.22, this.sfxGain);
+    setTimeout(() => {
+      if (this.sfxGain) this.playSynthNote(84, 0.22, 'square', 0.26, this.sfxGain);
+    }, 95);
+  }
+
+  public playShellClink(): void {
+    if (!this.ctx || !this.sfxGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(2950 + Math.random() * 450, now);
+    osc.frequency.exponentialRampToValueAtTime(1600, now + 0.032);
+    gain.gain.setValueAtTime(0.07, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.035);
+    osc.connect(gain);
+    gain.connect(this.sfxGain);
+    osc.start(now);
+    osc.stop(now + 0.038);
+  }
 }

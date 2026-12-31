@@ -2,80 +2,174 @@ import {
   DestructibleProp,
   EnemyEntity,
   FloatingText,
+  GroundDecal,
   HeroEntity,
   LightSource,
   Particle,
   PickupItem,
   Projectile,
   ScooterHazard,
+  ShellCasing,
 } from '../engine/types';
 import { SpriteSheetRegistry } from './spriteRegistry';
 
+function lerp(a: number, b: number, t: number): number {
+  return a + (b - a) * t;
+}
+
 /**
- * Crisp 16-bit arcade pixel-art actor renderer for heroes, enemies,
- * Norse special VFX, destructible props, craft beer pickups, and scooters.
- * Checks SpriteSheetRegistry first so custom PNG sprite sheets drop right in!
+ * HD-2D Hi-Bit Actor & VFX Renderer (v0.2)
+ * - Articulated 96x128 Hi-Bit fighters (~88-92px tall standing anatomy) matching the 16-bit HUD portraits!
+ * - 4-value cluster shading, outlines, specular rim-lighting from nearby neon signs, weapon smear arcs.
+ * - ZERO generic colored foot ovals: uses grounded two-stage dark elliptical contact shadows scaling with jump height.
+ * - Textured destructible props (wood-grain IPA crates, CRT arcade cabs, ribbed trash cans, frosted kombucha kegs).
+ * - Crisp combat VFX: ejecting spinning brass shell casings, Elder Futhark rune rings, jagged lightning, faceted ice blocks, ground craters.
  */
 export class ActorRenderer {
   constructor(private readonly sprites: SpriteSheetRegistry) {}
 
-  public drawShadow(
+  /**
+   * Grounded two-stage dark elliptical contact shadow anchored to the wet asphalt.
+   * Shrinks and softens proportionally with jump altitude z.
+   */
+  public drawContactShadow(
     ctx: CanvasRenderingContext2D,
     screenX: number,
     groundY: number,
     radiusX: number,
     z: number
   ): void {
-    const scale = Math.max(0.45, 1 - z / 110);
+    const scale = Math.max(0.38, Math.min(1, 1 - z / 150));
+    const alpha = Math.max(0.24, Math.min(1, 1 - z / 190));
+    const rx = Math.round(radiusX * scale);
+    const ry = Math.max(3, Math.round(radiusX * 0.32 * scale));
+
     ctx.save();
-    ctx.fillStyle = 'rgba(4, 6, 14, 0.56)';
+    // Soft outer penumbra
+    ctx.fillStyle = `rgba(4, 7, 14, ${(0.32 * alpha).toFixed(2)})`;
     ctx.beginPath();
-    ctx.ellipse(
-      Math.round(screenX),
-      Math.round(groundY),
-      Math.round(radiusX * scale),
-      Math.round(radiusX * 0.36 * scale),
-      0,
-      0,
-      Math.PI * 2
-    );
+    ctx.ellipse(Math.round(screenX), Math.round(groundY) + 1, rx + 4, ry + 2, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Dense dark contact core
+    ctx.fillStyle = `rgba(3, 5, 11, ${(0.64 * alpha).toFixed(2)})`;
+    ctx.beginPath();
+    ctx.ellipse(Math.round(screenX), Math.round(groundY), rx, ry, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
+  }
+
+  public drawDecals(
+    ctx: CanvasRenderingContext2D,
+    decals: GroundDecal[],
+    cameraX: number
+  ): void {
+    for (const d of decals) {
+      if (!d.active) continue;
+      const sx = Math.round(d.x - cameraX);
+      const sy = Math.round(d.y);
+      const alpha = Math.min(1, d.life / 40);
+      ctx.save();
+      ctx.globalAlpha = alpha * 0.85;
+      if (d.kind === 'crater') {
+        // Midgard Suplex radial cracked asphalt crater!
+        ctx.fillStyle = '#090b12';
+        ctx.beginPath();
+        ctx.ellipse(sx, sy, d.radius * 0.85, d.radius * 0.32, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#394257';
+        ctx.lineWidth = 1.5;
+        for (let i = 0; i < 8; i++) {
+          const ang = (i / 8) * Math.PI * 2 + 0.2;
+          ctx.beginPath();
+          ctx.moveTo(sx + Math.cos(ang) * 6, sy + Math.sin(ang) * 2.5);
+          ctx.lineTo(sx + Math.cos(ang) * d.radius * 1.15, sy + Math.sin(ang) * d.radius * 0.44);
+          ctx.stroke();
+        }
+      } else if (d.kind === 'scorch') {
+        ctx.fillStyle = 'rgba(20, 48, 22, 0.55)';
+        ctx.beginPath();
+        ctx.ellipse(sx, sy, d.radius, d.radius * 0.36, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(125, 255, 102, 0.45)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = 'rgba(120, 235, 255, 0.32)';
+        ctx.beginPath();
+        ctx.ellipse(sx, sy, d.radius, d.radius * 0.35, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+  }
+
+  /**
+   * Computes subtle colored rim highlight from nearest active 2D neon/combat light source!
+   */
+  private sampleRimColor(wx: number, wy: number, lights: LightSource[]): string | null {
+    let best = 0;
+    let col: string | null = null;
+    for (const l of lights) {
+      if (l.screenSpace) continue;
+      const d = Math.hypot(l.x - wx, (l.y - wy) * 1.2);
+      if (d < l.radius * 1.35) {
+        const strength = (1 - d / (l.radius * 1.35)) * l.intensity;
+        if (strength > best) {
+          best = strength;
+          col = l.color;
+        }
+      }
+    }
+    return best > 0.08 ? col : null;
   }
 
   public drawHero(
     ctx: CanvasRenderingContext2D,
     hero: HeroEntity,
     cameraX: number,
+    alpha: number,
     tick: number,
     lights: LightSource[]
   ): void {
-    const sx = Math.round(hero.x - cameraX);
-    const sy = Math.round(hero.y - hero.z);
+    const ix = lerp(hero.prevX, hero.x, alpha);
+    const iy = lerp(hero.prevY, hero.y, alpha);
+    const iz = lerp(hero.prevZ, hero.z, alpha);
 
-    this.drawShadow(ctx, sx, hero.y, 14, hero.z);
+    // Localized hit-stop micro-vibration!
+    const vibX =
+      hero.localHitStopFrames > 0 ? (tick % 2 === 0 ? 1.5 : -1.5) : 0;
 
-    // Invulnerability blink
-    if (hero.invulnFrames > 0 && Math.floor(hero.invulnFrames / 3) % 2 === 0 && hero.action !== 'overdrive') {
+    const sx = Math.round(ix - cameraX + vibX);
+    const sy = Math.round(iy - iz);
+
+    // Grounded soft contact shadow (NO colored oval!)
+    this.drawContactShadow(ctx, Math.round(ix - cameraX), iy, 22, iz);
+
+    if (
+      hero.invulnFrames > 0 &&
+      Math.floor(hero.invulnFrames / 3) % 2 === 0 &&
+      hero.action !== 'overdrive'
+    ) {
       ctx.save();
-      ctx.globalAlpha = 0.45;
-      this.drawHeroInternal(ctx, hero, sx, sy, tick, lights);
+      ctx.globalAlpha = 0.5;
+      this.drawHeroHiBit(ctx, hero, ix, iy, sx, sy, tick, lights);
       ctx.restore();
       return;
     }
 
-    this.drawHeroInternal(ctx, hero, sx, sy, tick, lights);
+    this.drawHeroHiBit(ctx, hero, ix, iy, sx, sy, tick, lights);
   }
 
-  private drawHeroInternal(
+  private drawHeroHiBit(
     ctx: CanvasRenderingContext2D,
     hero: HeroEntity,
+    wx: number,
+    wy: number,
     sx: number,
     sy: number,
     tick: number,
     lights: LightSource[]
   ): void {
-    // Allow custom sprite-sheet drop-in override
     if (
       this.sprites.drawIfRegistered(
         ctx,
@@ -91,202 +185,168 @@ export class ActorRenderer {
     }
 
     const isOdin = hero.heroId === 'odin';
-    const isHitFlash = hero.flashFrames > 0;
+    const flash = hero.flashFrames > 0;
+    const rim = this.sampleRimColor(wx, wy, lights);
     const walking = hero.action === 'walk';
-    const stride = walking ? Math.sin(tick * 0.34) * 5 : 0;
-    const bob = walking ? Math.abs(Math.cos(tick * 0.34)) * 2 : Math.sin(tick * 0.1) * 0.6;
+    // 6-8 frame articulated stride phase
+    const walkPhase = walking ? Math.floor((tick * 0.28) % 8) : 0;
+    const walkRad = (walkPhase / 8) * Math.PI * 2;
+    const stride = walking ? Math.sin(walkRad) * 11 : 0;
+    const liftL = walking ? Math.max(0, -Math.cos(walkRad) * 5) : 0;
+    const liftR = walking ? Math.max(0, Math.cos(walkRad) * 5) : 0;
+    const idleStep = Math.floor((tick / 10) % 6);
+    const breath = walking
+      ? Math.abs(Math.cos(walkRad)) * 2.5
+      : [0, 0.8, 1.5, 1.8, 1.2, 0.4][idleStep];
     const idleFlair = hero.action === 'idle' && hero.idleFrames > 140;
 
-    // Player ground indicator ring (P1 gold / P2 electric blue)
-    ctx.save();
-    ctx.strokeStyle = hero.slot === 0 ? 'rgba(245, 194, 66, 0.72)' : 'rgba(92, 225, 230, 0.72)';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.ellipse(sx, Math.round(hero.y), 13, 4.5, 0, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.restore();
-
-    // Overdrive aura VFX
-    if (hero.lariatTimer > 0) {
-      // Ant's Jörmungandr Lariat lightning whirlwind
+    // Subtle fading P1/P2 overhead micro-chevron right after spawn (replaces foot oval!)
+    if (hero.spawnBadgeFrames > 0) {
+      const a = Math.min(1, hero.spawnBadgeFrames / 30);
       ctx.save();
-      const spin = tick * 0.7;
-      ctx.strokeStyle = '#6cf0ff';
-      ctx.lineWidth = 2.5;
+      ctx.globalAlpha = a;
+      ctx.fillStyle = hero.slot === 0 ? '#ffe066' : '#5ce1e6';
+      ctx.font = 'bold 8px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(hero.isAI ? 'AI' : `P${hero.slot + 1}`, sx, sy - 98);
       ctx.beginPath();
-      ctx.ellipse(sx, sy - 20, 34, 12, 0, spin, spin + Math.PI * 1.4);
-      ctx.stroke();
-      ctx.strokeStyle = '#ffe966';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.ellipse(sx, sy - 24, 28, 9, 0, -spin, -spin + Math.PI * 1.3);
-      ctx.stroke();
+      ctx.moveTo(sx - 4, sy - 95);
+      ctx.lineTo(sx + 4, sy - 95);
+      ctx.lineTo(sx, sy - 90);
+      ctx.closePath();
+      ctx.fill();
       ctx.restore();
-      lights.push({
-        x: hero.x,
-        y: sy - 20,
-        radius: 68,
-        color: '#5ce1e6',
-        intensity: 0.45,
-      });
     }
 
-    // Odin's Huginn & Muninn orbiting pixel-ravens
+    // Overdrive aura: El Monstro's Jörmungandr Lariat lightning whirlwind
+    if (hero.lariatTimer > 0) {
+      ctx.save();
+      const spin = tick * 0.65;
+      ctx.strokeStyle = '#6cf0ff';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.ellipse(sx, sy - 46, 56, 18, 0, spin, spin + Math.PI * 1.35);
+      ctx.stroke();
+      ctx.strokeStyle = '#ffe966';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(sx, sy - 54, 46, 14, 0, -spin, -spin + Math.PI * 1.3);
+      ctx.stroke();
+      // Jagged lightning arcs
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.5;
+      for (let b = 0; b < 3; b++) {
+        const a0 = spin + b * 2.1;
+        const lx = sx + Math.cos(a0) * 44;
+        const ly = sy - 48 + Math.sin(a0) * 14;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy - 46);
+        ctx.lineTo((sx + lx) / 2 + ((tick + b) % 5) - 2, (sy - 46 + ly) / 2 - 5);
+        ctx.lineTo(lx, ly);
+        ctx.stroke();
+      }
+      ctx.restore();
+      lights.push({ x: wx, y: sy - 46, radius: 110, color: '#5ce1e6', intensity: 0.46 });
+    }
+
+    // Odin's Huginn & Muninn animated multi-frame pixel ravens
     if (hero.ravensTimer > 0) {
       for (let r = 0; r < 2; r++) {
         const ang = hero.ravenAngle + r * Math.PI;
-        const rx = sx + Math.cos(ang) * 32;
-        const ry = sy - 28 + Math.sin(ang) * 12;
-        ctx.fillStyle = '#141724';
-        ctx.fillRect(Math.round(rx) - 5, Math.round(ry) - 3, 10, 5);
-        // Wings flapping
-        const flap = Math.sin(tick * 0.45 + r) * 3;
+        const rx = Math.round(sx + Math.cos(ang) * 48);
+        const ry = Math.round(sy - 62 + Math.sin(ang) * 16);
+        const wingFrame = Math.floor((tick + r * 4) / 4) % 4;
+        const wingY = [-7, -2, 4, -1][wingFrame];
+        ctx.save();
+        ctx.fillStyle = '#0d101c';
+        ctx.fillRect(rx - 7, ry - 4, 14, 7);
+        ctx.fillStyle = '#242b42';
+        ctx.fillRect(rx - 5, ry - 3, 10, 4);
+        // Animated wings with gold rune edge
+        ctx.fillStyle = '#151929';
+        ctx.fillRect(rx - 14, ry + wingY, 9, 4);
+        ctx.fillRect(rx + 5, ry + wingY, 9, 4);
         ctx.fillStyle = '#f5c242';
-        ctx.fillRect(Math.round(rx) - 8, Math.round(ry - 4 + flap), 4, 2);
-        ctx.fillRect(Math.round(rx) + 4, Math.round(ry - 4 + flap), 4, 2);
-        // Glowing golden eye
-        ctx.fillStyle = '#fff5b8';
-        ctx.fillRect(Math.round(rx) + 2, Math.round(ry) - 2, 2, 2);
-        lights.push({
-          x: hero.x + Math.cos(ang) * 32,
-          y: ry,
-          radius: 26,
-          color: '#f5c242',
-          intensity: 0.35,
-        });
+        ctx.fillRect(rx - 14, ry + wingY, 9, 1);
+        ctx.fillRect(rx + 5, ry + wingY, 9, 1);
+        // Beak + glowing golden eye
+        ctx.fillStyle = '#ffe066';
+        ctx.fillRect(rx + 7, ry - 2, 4, 2);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(rx + 3, ry - 3, 2, 2);
+        ctx.restore();
+        lights.push({ x: wx + Math.cos(ang) * 48, y: ry, radius: 42, color: '#f5c242', intensity: 0.34 });
       }
     }
 
     ctx.save();
-    ctx.translate(sx, Math.round(sy - bob));
+    ctx.translate(sx, Math.round(sy - breath));
 
-    // Knockdown rotation
+    // Action transforms (SoR3 roll, knockdown, slide, lariat spin)
     if (hero.action === 'knockdown' || hero.action === 'ko') {
-      ctx.translate(0, -6);
+      ctx.translate(0, -14);
       ctx.rotate(-hero.facing * (Math.PI / 2));
+    } else if (hero.action === 'evade_roll') {
+      const prog = hero.actionFrame / Math.max(1, hero.actionDuration);
+      ctx.translate(0, -28);
+      ctx.rotate(prog * Math.PI * 2 * hero.facing);
+      ctx.translate(0, 28);
+      ctx.scale(hero.facing, 1);
     } else if (hero.lariatTimer > 0) {
-      const flipSpin = Math.floor(tick / 3) % 2 === 0 ? 1 : -1;
-      ctx.scale(flipSpin, 1);
+      const spinFlip = Math.floor(tick / 3) % 2 === 0 ? 1 : -1;
+      ctx.scale(spinFlip, 1);
     } else {
       ctx.scale(hero.facing, 1);
     }
 
-    // Fimbulwinter frost ring VFX during Ant def_special
+    // Fimbulwinter Riff frost shockwave on El Monstro
     if (!isOdin && hero.action === 'def_special') {
       const prog = hero.actionFrame / Math.max(1, hero.actionDuration);
       ctx.save();
       ctx.strokeStyle = '#9ff7ff';
-      ctx.lineWidth = 3;
+      ctx.lineWidth = 4;
       ctx.globalAlpha = 1 - prog;
       ctx.beginPath();
-      ctx.ellipse(0, -8, 18 + prog * 64, 7 + prog * 24, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, -14, 26 + prog * 105, 10 + prog * 40, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(0, -16, 18 + prog * 86, 7 + prog * 30, 0, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
-      lights.push({
-        x: hero.x,
-        y: sy - 14,
-        radius: 85,
-        color: '#6cf0ff',
-        intensity: 0.48 * (1 - prog),
-      });
+      lights.push({ x: wx, y: sy - 24, radius: 135, color: '#6cf0ff', intensity: 0.52 * (1 - prog) });
     }
 
-    // Sleipnir Slide crouch tilt
+    // Sleipnir Slide low baseball-slide posture
     if (isOdin && hero.action === 'dash') {
-      ctx.translate(0, 8);
-      ctx.rotate(-0.35);
+      ctx.translate(0, 18);
+      ctx.rotate(-0.48);
+    }
+    // Fimbulwinter knee-drop rock stance
+    if (!isOdin && hero.action === 'def_special') {
+      ctx.translate(0, 10);
     }
 
-    const skin = isHitFlash ? '#ffffff' : '#f2c19c';
-    const hair = isHitFlash ? '#ffffff' : isOdin ? '#3b2416' : '#16171f';
+    // 4-value Hi-Bit Palette (deep shadow, base, mid-lit, highlight)
+    const outline = '#090c14';
+    const skinBase = flash ? '#ffffff' : '#e8b38c';
+    const skinShade = flash ? '#ffffff' : '#bf805a';
+    const skinHi = flash ? '#ffffff' : '#ffdac0';
 
-    // Height nuance: Odin 6'0" rangy (height ~42px), Ant 5'10" coiled broad brawler (height ~39px, broader shoulders)
-    const torsoH = isOdin ? 16 : 15;
-    const torsoW = isOdin ? 14 : 18;
-    const legH = isOdin ? 14 : 12;
+    const hairDark = flash ? '#ffffff' : isOdin ? '#24150c' : '#0c0e14';
+    const hairBase = flash ? '#ffffff' : isOdin ? '#422818' : '#1b1f2b';
+    const hairHi = flash ? '#ffffff' : isOdin ? '#69442c' : '#3a4257';
 
-    // Legs & Boots
-    ctx.fillStyle = isHitFlash ? '#ffffff' : isOdin ? '#222b3d' : '#1d2433';
-    ctx.fillRect(-6 + Math.round(stride * 0.5), -legH, 5, legH - 3);
-    ctx.fillRect(1 - Math.round(stride * 0.5), -legH, 5, legH - 3);
-    // Combat boots
-    ctx.fillStyle = isHitFlash ? '#ffffff' : '#11141e';
-    ctx.fillRect(-7 + Math.round(stride * 0.5), -4, 7, 4);
-    ctx.fillRect(1 - Math.round(stride * 0.5), -4, 7, 4);
-
-    // Torso / Jacket / Biker Vest
+    // Proportions: Odin 6'0" (~92px tall, rangy) vs El Monstro 5'10" (~88px tall, wider shoulders)
+    const legH = isOdin ? 34 : 31;
+    const torsoH = isOdin ? 32 : 30;
+    const torsoW = isOdin ? 26 : 32;
     const torsoTop = -legH - torsoH;
-    if (isOdin) {
-      // Olive-green overshirt/jacket with gold Norse rune trim over burnt-orange tee!
-      ctx.fillStyle = isHitFlash ? '#ffffff' : '#4a572c';
-      ctx.fillRect(-torsoW / 2, torsoTop, torsoW, torsoH);
-      // Burnt-orange t-shirt center
-      ctx.fillStyle = isHitFlash ? '#ffffff' : '#d95d24';
-      ctx.fillRect(-3, torsoTop + 1, 7, torsoH - 2);
-      // Gold Einherjar collar trim
-      ctx.fillStyle = isHitFlash ? '#ffffff' : '#f5c242';
-      ctx.fillRect(-torsoW / 2, torsoTop, 4, 2);
-      ctx.fillRect(3, torsoTop, 4, 2);
-      // Belt
-      ctx.fillStyle = '#241c16';
-      ctx.fillRect(-torsoW / 2, torsoTop + torsoH - 2, torsoW, 2);
-    } else {
-      // Ant: El Monstro Von Huginstein — broad muscular shoulders, sleeveless dark leather/crimson vest over olive tee + cyan Thor bolt!
-      ctx.fillStyle = isHitFlash ? '#ffffff' : '#3d4732';
-      ctx.fillRect(-torsoW / 2, torsoTop, torsoW, torsoH);
-      // Leather & crimson biker vest panels
-      ctx.fillStyle = isHitFlash ? '#ffffff' : '#1e1b24';
-      ctx.fillRect(-torsoW / 2, torsoTop, 5, torsoH);
-      ctx.fillRect(torsoW / 2 - 5, torsoTop, 5, torsoH);
-      ctx.fillStyle = isHitFlash ? '#ffffff' : '#8f2234';
-      ctx.fillRect(-torsoW / 2 + 1, torsoTop + 1, 3, torsoH - 4);
-      ctx.fillRect(torsoW / 2 - 4, torsoTop + 1, 3, torsoH - 4);
-      // Cyan Thor thunderbolt pin on vest
-      ctx.fillStyle = '#5ce1e6';
-      ctx.fillRect(torsoW / 2 - 4, torsoTop + 5, 2, 4);
-      // Belt & buckle
-      ctx.fillStyle = '#f5c242';
-      ctx.fillRect(-torsoW / 2, torsoTop + torsoH - 3, torsoW, 3);
-    }
 
-    // Head
-    const headY = torsoTop - 11;
-    ctx.fillStyle = skin;
-    ctx.fillRect(-5, headY, 10, 10);
-
-    if (isOdin) {
-      // Swept-back dark brown hair with high forehead
-      ctx.fillStyle = hair;
-      ctx.fillRect(-6, headY - 2, 11, 4);
-      ctx.fillRect(-6, headY, 3, 6);
-      // Distinct thin dark-rimmed rectangular glasses with crisp lens glint!
-      ctx.fillStyle = '#181a24';
-      ctx.fillRect(-1, headY + 3, 7, 4);
-      ctx.fillStyle = '#d8f3ff';
-      ctx.fillRect(0, headY + 4, 2, 2);
-      ctx.fillRect(3, headY + 4, 2, 2);
-      // Full neatly trimmed dark brown beard & mustache!
-      ctx.fillStyle = hair;
-      ctx.fillRect(-4, headY + 7, 10, 4);
-      ctx.fillRect(-1, headY + 6, 6, 2);
-    } else {
-      // Ant: Short sleek black hair neatly side-parted across forehead
-      ctx.fillStyle = hair;
-      ctx.fillRect(-6, headY - 2, 12, 4);
-      ctx.fillRect(-6, headY, 3, 5);
-      ctx.fillRect(3, headY, 2, 2); // neat side sweep
-      // Clean-shaven confident brawler face + dark eyes & grin (NO beard, NO shades)
-      ctx.fillStyle = '#241812';
-      ctx.fillRect(1, headY + 4, 2, 2);
-      ctx.fillRect(4, headY + 4, 1, 2);
-      // Confident smirk + light athletic stubble
-      ctx.fillStyle = '#d49d79';
-      ctx.fillRect(-2, headY + 8, 7, 2);
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(1, headY + 7, 3, 1);
-    }
-
-    // Arms & Signature Weapons
+    // Attack posture lean & recoil
+    const atkProg =
+      hero.actionDuration > 0 ? hero.actionFrame / hero.actionDuration : 0;
     const isAttacking =
       hero.action === 'attack1' ||
       hero.action === 'attack2' ||
@@ -294,89 +354,394 @@ export class ActorRenderer {
       hero.action === 'attack4' ||
       hero.action === 'air_attack' ||
       hero.action === 'fwd_special';
+    const torsoLean = isAttacking && atkProg > 0.15 && atkProg < 0.75 ? 4 : walking ? 2 : 0;
+
+    // === BACK LEG ===
+    const bLegX = Math.round(-7 - stride * 0.65);
+    const bLegY = Math.round(-legH - liftL);
+    ctx.fillStyle = outline;
+    ctx.fillRect(bLegX - 1, bLegY - 1, 11, legH - 6);
+    ctx.fillStyle = flash ? '#fff' : isOdin ? '#1a2233' : '#161b29';
+    ctx.fillRect(bLegX, bLegY, 9, legH - 8);
+    ctx.fillStyle = flash ? '#fff' : isOdin ? '#2a354d' : '#252c40';
+    ctx.fillRect(bLegX + 2, bLegY, 4, legH - 10);
+    // Back boot with sole & toe highlight
+    ctx.fillStyle = outline;
+    ctx.fillRect(bLegX - 2, -9 - liftL, 14, 9);
+    ctx.fillStyle = '#1b1f2b';
+    ctx.fillRect(bLegX - 1, -8 - liftL, 12, 6);
+    ctx.fillStyle = '#40495e';
+    ctx.fillRect(bLegX + 6, -7 - liftL, 4, 2);
+
+    // === FRONT LEG ===
+    const fLegX = Math.round(1 + stride * 0.7);
+    const fLegY = Math.round(-legH - liftR);
+    ctx.fillStyle = outline;
+    ctx.fillRect(fLegX - 1, fLegY - 1, 12, legH - 6);
+    ctx.fillStyle = flash ? '#fff' : isOdin ? '#253147' : '#1d2436';
+    ctx.fillRect(fLegX, fLegY, 10, legH - 8);
+    // Knee highlight & cargo pocket detail
+    ctx.fillStyle = flash ? '#fff' : isOdin ? '#394966' : '#313b54';
+    ctx.fillRect(fLegX + 4, fLegY + 4, 5, 10);
+    // Front combat boot
+    ctx.fillStyle = outline;
+    ctx.fillRect(fLegX - 1, -9 - liftR, 15, 9);
+    ctx.fillStyle = '#222736';
+    ctx.fillRect(fLegX, -8 - liftR, 13, 6);
+    ctx.fillStyle = '#525e78';
+    ctx.fillRect(fLegX + 7, -7 - liftR, 5, 2);
+
+    // === TORSO (4-VALUE SHADING + PORTRAIT-MATCHED OUTFITS!) ===
+    const tx = Math.round(-torsoW / 2 + torsoLean);
+    ctx.fillStyle = outline;
+    ctx.fillRect(tx - 2, torsoTop - 2, torsoW + 4, torsoH + 4);
 
     if (isOdin) {
-      // Dual Retro-Arcade Blasters
-      const armReach = isAttacking ? 12 : 6;
-      ctx.fillStyle = skin;
-      ctx.fillRect(2, torsoTop + 3, armReach, 4);
-      // Blaster body
-      const twirl = idleFlair ? Math.sin(tick * 0.45) * 2.4 : 0;
-      ctx.save();
-      ctx.translate(armReach + 4, torsoTop + 4);
-      if (idleFlair) ctx.rotate(twirl);
-      ctx.fillStyle = '#d0dce8';
-      ctx.fillRect(-2, -3, 9, 4);
+      // Olive-green tactical overshirt/jacket with gold Norse rune collar over burnt-orange tee!
+      ctx.fillStyle = flash ? '#fff' : '#35401e'; // jacket dark
+      ctx.fillRect(tx, torsoTop, torsoW, torsoH);
+      ctx.fillStyle = flash ? '#fff' : '#4e5e2e'; // jacket base
+      ctx.fillRect(tx + 2, torsoTop + 1, torsoW - 4, torsoH - 3);
+      ctx.fillStyle = flash ? '#fff' : '#6c8041'; // shoulder highlight
+      ctx.fillRect(tx + 3, torsoTop + 1, 8, 9);
+      // Burnt-orange t-shirt V-panel in center
+      ctx.fillStyle = flash ? '#fff' : '#b84618';
+      ctx.fillRect(tx + 9, torsoTop + 2, 11, torsoH - 5);
+      ctx.fillStyle = flash ? '#fff' : '#e8682c';
+      ctx.fillRect(tx + 10, torsoTop + 2, 8, torsoH - 6);
+      ctx.fillStyle = flash ? '#fff' : '#ff9452';
+      ctx.fillRect(tx + 12, torsoTop + 4, 4, 10);
+      // Gold Einherjar Norse rune collar trim!
       ctx.fillStyle = '#f5c242';
-      ctx.fillRect(4, -3, 4, 2);
-      ctx.fillStyle = '#2c354a';
-      ctx.fillRect(-2, 0, 3, 4);
+      ctx.fillRect(tx + 5, torsoTop, 4, 12);
+      ctx.fillRect(tx + 19, torsoTop, 4, 12);
+      ctx.fillStyle = '#fff3b0';
+      ctx.fillRect(tx + 6, torsoTop + 2, 2, 2);
+      ctx.fillRect(tx + 6, torsoTop + 6, 2, 2);
+      ctx.fillRect(tx + 20, torsoTop + 2, 2, 2);
+      ctx.fillRect(tx + 20, torsoTop + 6, 2, 2);
+      // Tactical belt & brass buckle
+      ctx.fillStyle = '#1b1410';
+      ctx.fillRect(tx, torsoTop + torsoH - 5, torsoW, 5);
+      ctx.fillStyle = '#f5c242';
+      ctx.fillRect(tx + 12, torsoTop + torsoH - 5, 6, 5);
+    } else {
+      // EL MONSTRO: Broad muscular build, sleeveless dark charcoal & crimson leather biker vest over dark olive tee, diagonal guitar strap & cyan Thor thunderbolt pin!
+      // Dark olive rock tee core
+      ctx.fillStyle = flash ? '#fff' : '#2d3624';
+      ctx.fillRect(tx, torsoTop, torsoW, torsoH);
+      ctx.fillStyle = flash ? '#fff' : '#434f36';
+      ctx.fillRect(tx + 8, torsoTop + 2, 16, torsoH - 6);
+      // Sleeveless black/crimson leather biker vest panels
+      ctx.fillStyle = flash ? '#fff' : '#16141d';
+      ctx.fillRect(tx, torsoTop, 10, torsoH - 4);
+      ctx.fillRect(tx + torsoW - 10, torsoTop, 10, torsoH - 4);
+      ctx.fillStyle = flash ? '#fff' : '#7a1c2d'; // crimson leather trim
+      ctx.fillRect(tx + 2, torsoTop + 2, 6, torsoH - 8);
+      ctx.fillRect(tx + torsoW - 8, torsoTop + 2, 6, torsoH - 8);
+      ctx.fillStyle = flash ? '#fff' : '#b8324a'; // specular crimson highlight
+      ctx.fillRect(tx + 3, torsoTop + 3, 2, 10);
+      ctx.fillRect(tx + torsoW - 6, torsoTop + 3, 2, 10);
+      // Metallic vest studs
+      ctx.fillStyle = '#cfd8e8';
+      ctx.fillRect(tx + 8, torsoTop + 3, 2, 2);
+      ctx.fillRect(tx + torsoW - 10, torsoTop + 3, 2, 2);
+      // Diagonal leather guitar strap
+      ctx.fillStyle = '#121017';
+      for (let st = 0; st < 20; st += 4) {
+        ctx.fillRect(tx + 5 + st * 0.7, torsoTop + 2 + st, 4, 5);
+      }
+      // Signature Cyan Thor Thunderbolt Pin on chest!
+      ctx.fillStyle = '#5ce1e6';
+      ctx.fillRect(tx + torsoW - 7, torsoTop + 10, 3, 4);
+      ctx.fillRect(tx + torsoW - 6, torsoTop + 13, 3, 4);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(tx + torsoW - 6, torsoTop + 11, 1, 2);
+      // Heavy biker belt & gold buckle
+      ctx.fillStyle = '#141118';
+      ctx.fillRect(tx, torsoTop + torsoH - 5, torsoW, 5);
+      ctx.fillStyle = '#f5c242';
+      ctx.fillRect(tx + 14, torsoTop + torsoH - 5, 7, 5);
+    }
+
+    // Dynamic 2D neon rim-light edge on torso!
+    if (rim && !flash) {
+      ctx.fillStyle = rim;
+      ctx.globalAlpha = 0.5;
+      ctx.fillRect(tx + torsoW - 2, torsoTop + 1, 2, torsoH - 4);
+      ctx.globalAlpha = 1;
+    }
+
+    // === HEAD (PORTRAIT-MATCHED HI-BIT LIKENESS!) ===
+    const headW = 20;
+    const headH = 22;
+    const headX = Math.round(-9 + torsoLean);
+    const headY = torsoTop - headH + 1;
+
+    // Neck
+    ctx.fillStyle = skinShade;
+    ctx.fillRect(headX + 4, torsoTop - 4, 10, 6);
+
+    // Head outline & base
+    ctx.fillStyle = outline;
+    ctx.fillRect(headX - 1, headY - 1, headW + 2, headH + 2);
+    ctx.fillStyle = skinBase;
+    ctx.fillRect(headX, headY, headW, headH);
+    // Cheek / brow shading
+    ctx.fillStyle = skinShade;
+    ctx.fillRect(headX, headY + 12, 5, 9);
+    ctx.fillStyle = skinHi;
+    ctx.fillRect(headX + 6, headY + 3, 8, 5); // forehead highlight
+
+    if (isOdin) {
+      // Swept-back dark brown hair with high forehead
+      ctx.fillStyle = hairDark;
+      ctx.fillRect(headX - 2, headY - 4, headW + 1, 7);
+      ctx.fillRect(headX - 2, headY, 6, 12);
+      ctx.fillStyle = hairBase;
+      ctx.fillRect(headX, headY - 3, headW - 2, 5);
+      ctx.fillStyle = hairHi;
+      ctx.fillRect(headX + 4, headY - 2, 9, 2);
+
+      // Strong brow
+      ctx.fillStyle = hairDark;
+      ctx.fillRect(headX + 7, headY + 7, 11, 2);
+
+      // Distinct thin dark-rimmed rectangular glasses + crisp retro pixel lens glint!
+      ctx.fillStyle = '#151822';
+      ctx.fillRect(headX + 6, headY + 8, 14, 7);
+      ctx.fillStyle = '#c8efff';
+      ctx.fillRect(headX + 7, headY + 9, 5, 5);
+      ctx.fillRect(headX + 14, headY + 9, 5, 5);
+      // Eyes behind lenses
+      ctx.fillStyle = '#1e1612';
+      ctx.fillRect(headX + 9, headY + 10, 2, 2);
+      ctx.fillRect(headX + 16, headY + 10, 2, 2);
+      // Diagonal pixel glass glare
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(headX + 7, headY + 9, 2, 2);
+      ctx.fillRect(headX + 14, headY + 9, 2, 2);
+
+      // Full neatly trimmed dark brown beard & mustache!
+      ctx.fillStyle = hairDark;
+      ctx.fillRect(headX + 1, headY + 15, headW, 9);
+      ctx.fillStyle = hairBase;
+      ctx.fillRect(headX + 3, headY + 16, headW - 3, 7);
+      ctx.fillStyle = hairHi;
+      ctx.fillRect(headX + 8, headY + 17, 6, 2);
+      // Confident smirk peek
+      ctx.fillStyle = skinShade;
+      ctx.fillRect(headX + 10, headY + 18, 6, 1);
+    } else {
+      // EL MONSTRO: Short sleek black hair neatly side-parted across forehead
+      ctx.fillStyle = hairDark;
+      ctx.fillRect(headX - 2, headY - 4, headW + 3, 7);
+      ctx.fillRect(headX - 2, headY, 6, 11);
+      ctx.fillStyle = hairBase;
+      ctx.fillRect(headX, headY - 3, headW, 5);
+      ctx.fillStyle = hairHi;
+      ctx.fillRect(headX + 3, headY - 2, 10, 2); // sleek hair sheen
+      // Side part notch
+      ctx.fillStyle = skinHi;
+      ctx.fillRect(headX + 14, headY + 1, 2, 2);
+
+      // Expressive brows & hazel-brown eyes
+      ctx.fillStyle = hairDark;
+      ctx.fillRect(headX + 7, headY + 7, 5, 2);
+      ctx.fillRect(headX + 14, headY + 7, 5, 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(headX + 8, headY + 9, 4, 3);
+      ctx.fillRect(headX + 14, headY + 9, 4, 3);
+      ctx.fillStyle = '#3b2416';
+      ctx.fillRect(headX + 10, headY + 9, 2, 3);
+      ctx.fillRect(headX + 16, headY + 9, 2, 3);
+
+      // Clean-shaven jaw with light athletic 5-o'clock stubble & broad heroic grin!
+      ctx.fillStyle = '#cfa080';
+      ctx.fillRect(headX + 4, headY + 17, 15, 5);
+      ctx.fillStyle = '#75342b';
+      ctx.fillRect(headX + 10, headY + 16, 7, 3);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(headX + 11, headY + 16, 5, 2); // heroic brawler grin!
+    }
+
+    // === ARMS, SIGNATURE WEAPONS & COMBO SMEAR ARCS ===
+    if (isOdin) {
+      // Back blaster arm (akimbo dual retro-arcade blasters!)
+      const armReach = isAttacking ? 20 : walking ? 10 + Math.cos(walkRad) * 4 : 11;
+      const shoulderY = torsoTop + 5;
+
+      // Olive jacket sleeve + muscular forearm
+      ctx.fillStyle = outline;
+      ctx.fillRect(tx + 12, shoulderY - 1, armReach + 4, 10);
+      ctx.fillStyle = flash ? '#fff' : '#4e5e2e';
+      ctx.fillRect(tx + 13, shoulderY, Math.min(12, armReach), 8);
+      ctx.fillStyle = skinBase;
+      ctx.fillRect(tx + 13 + Math.min(10, armReach), shoulderY + 1, Math.max(4, armReach - 8), 6);
+
+      // Dual Retro-Arcade Blaster (detailed silver/slate/gold barrel!)
+      const twirl = idleFlair ? Math.sin(tick * 0.42) * 3.1 : 0;
+      ctx.save();
+      ctx.translate(tx + 14 + armReach, shoulderY + 3);
+      if (idleFlair) ctx.rotate(twirl);
+      ctx.fillStyle = outline;
+      ctx.fillRect(-3, -6, 19, 11);
+      ctx.fillStyle = '#c8d6e8';
+      ctx.fillRect(-2, -5, 16, 6);
+      ctx.fillStyle = '#f5c242'; // gold Norse rail barrel
+      ctx.fillRect(6, -5, 8, 3);
+      ctx.fillStyle = '#5ce1e6'; // glowing energy vent
+      ctx.fillRect(2, -2, 6, 2);
+      ctx.fillStyle = '#252e42'; // grip
+      ctx.fillRect(-2, 1, 5, 6);
       ctx.restore();
 
-      // Muzzle flash on blaster attacks
+      // Close-range pistol-whip / roundhouse combo smear arc!
+      if ((hero.action === 'attack2' || hero.action === 'attack4') && hero.actionFrame >= 2 && hero.actionFrame <= 9) {
+        ctx.save();
+        ctx.strokeStyle = hero.action === 'attack4' ? '#ffe066' : '#5ce1e6';
+        ctx.lineWidth = hero.action === 'attack4' ? 5 : 3;
+        ctx.beginPath();
+        ctx.arc(tx + 18, torsoTop + 14, 28, -0.9, 0.85);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Multi-frame Star/Cone Muzzle Flash + Gungnir's Golden Rune Ring!
       if (
         (hero.action === 'attack1' ||
           hero.action === 'attack3' ||
           hero.action === 'attack4' ||
           hero.action === 'fwd_special' ||
           hero.action === 'dash') &&
-        hero.actionFrame < 6
+        hero.actionFrame >= 2 &&
+        hero.actionFrame <= 8
       ) {
-        ctx.fillStyle = hero.action === 'fwd_special' ? '#ffe066' : '#7ff5ff';
-        ctx.fillRect(armReach + 12, torsoTop - 1, 9, 6);
+        const fx = tx + 32 + armReach;
+        const fy = shoulderY + 1;
+        const isRail = hero.action === 'fwd_special';
+        ctx.save();
+        ctx.fillStyle = isRail ? '#ffe066' : '#5ce1e6';
+        ctx.beginPath();
+        ctx.moveTo(fx - 2, fy);
+        ctx.lineTo(fx + (isRail ? 28 : 16), fy - (isRail ? 10 : 6));
+        ctx.lineTo(fx + (isRail ? 16 : 9), fy);
+        ctx.lineTo(fx + (isRail ? 28 : 16), fy + (isRail ? 10 : 6));
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(fx, fy - 3, isRail ? 14 : 8, 6);
+        if (isRail) {
+          // Expanding golden Elder Futhark rune ring at barrel!
+          ctx.strokeStyle = '#ffe066';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.ellipse(fx + 4, fy, 7, 16 + hero.actionFrame * 1.5, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.restore();
         lights.push({
-          x: hero.x + hero.facing * 20,
-          y: sy - 24,
-          radius: 46,
-          color: hero.action === 'fwd_special' ? '#f5c242' : '#5ce1e6',
-          intensity: 0.5,
+          x: wx + hero.facing * 36,
+          y: sy - 54,
+          radius: isRail ? 115 : 68,
+          color: isRail ? '#f5c242' : '#5ce1e6',
+          intensity: isRail ? 0.62 : 0.45,
         });
       }
     } else {
-      // Ant's War-Axe Guitar!
-      const swingAngle =
-        hero.action === 'attack3'
-          ? -1.2 + (hero.actionFrame / Math.max(1, hero.actionDuration)) * 2.6
-          : hero.action === 'attack4'
-            ? -1.8 + (hero.actionFrame / Math.max(1, hero.actionDuration)) * 3.0
-            : hero.action === 'def_special'
-              ? -0.35 + Math.sin(tick * 0.8) * 0.2
-              : idleFlair
-                ? 0.2 + Math.sin(tick * 0.25) * 0.15
-                : -0.75;
-
-      // Punch arm for attack1/attack2
+      // EL MONSTRO: Muscular bare arms + oversized double-bladed War-Axe Guitar!
+      const shoulderY = torsoTop + 5;
       if (hero.action === 'attack1' || hero.action === 'attack2') {
-        ctx.fillStyle = skin;
-        ctx.fillRect(4, torsoTop + 3, 14, 5);
-        ctx.fillStyle = '#ffe28a';
-        ctx.fillRect(15, torsoTop + 2, 5, 6);
+        const ext = hero.actionFrame >= 2 && hero.actionFrame <= 8 ? 24 : 10;
+        // Muscular bare brawler punch arm
+        ctx.fillStyle = outline;
+        ctx.fillRect(tx + 14, shoulderY - 1, ext + 10, 12);
+        ctx.fillStyle = skinBase;
+        ctx.fillRect(tx + 15, shoulderY, ext + 6, 10);
+        ctx.fillStyle = skinHi;
+        ctx.fillRect(tx + 16, shoulderY + 1, ext, 3);
+        // Wrapped knuckles & kinetic punch impact flare
+        ctx.fillStyle = '#ffe066';
+        ctx.fillRect(tx + 18 + ext, shoulderY - 1, 9, 11);
       } else {
-        ctx.fillStyle = skin;
-        ctx.fillRect(2, torsoTop + 4, 8, 4);
+        ctx.fillStyle = outline;
+        ctx.fillRect(tx + 12, shoulderY, 16, 11);
+        ctx.fillStyle = skinBase;
+        ctx.fillRect(tx + 13, shoulderY + 1, 14, 9);
+        ctx.fillStyle = skinHi;
+        ctx.fillRect(tx + 14, shoulderY + 2, 10, 3);
       }
 
-      // War-Axe Guitar (drawn on swing or slung across torso)
+      // Oversized Double-Bladed War-Axe Guitar!
+      const swingAngle =
+        hero.action === 'attack3'
+          ? -1.45 + atkProg * 3.1
+          : hero.action === 'attack4'
+            ? -2.1 + atkProg * 3.4
+            : hero.action === 'def_special'
+              ? -0.25 + Math.sin(tick * 0.9) * 0.25
+              : idleFlair
+                ? 0.15 + Math.sin(tick * 0.25) * 0.22
+                : -0.72;
+
+      // Kinetic cleave smear crescent on War-Axe Guitar attacks!
+      if ((hero.action === 'attack3' || hero.action === 'attack4') && hero.actionFrame >= 3 && hero.actionFrame <= 11) {
+        ctx.save();
+        ctx.strokeStyle = hero.action === 'attack4' ? '#ffe066' : '#5ce1e6';
+        ctx.lineWidth = hero.action === 'attack4' ? 8 : 5;
+        ctx.globalAlpha = 0.78;
+        ctx.beginPath();
+        ctx.arc(tx + 20, torsoTop + 12, 42, -1.5, 1.1);
+        ctx.stroke();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(tx + 20, torsoTop + 12, 44, -1.3, 0.9);
+        ctx.stroke();
+        ctx.restore();
+      }
+
       ctx.save();
-      ctx.translate(hero.action === 'attack3' || hero.action === 'attack4' ? 8 : 2, torsoTop + 6);
+      ctx.translate(
+        hero.action === 'attack3' || hero.action === 'attack4' ? tx + 22 : tx + 10,
+        torsoTop + 12
+      );
       ctx.rotate(swingAngle);
-      // Guitar neck
-      ctx.fillStyle = '#d9a45b';
-      ctx.fillRect(-14, -2, 22, 3);
-      // Battle-axe double blade guitar body
-      ctx.fillStyle = '#b0c4de';
-      ctx.fillRect(6, -9, 10, 17);
-      ctx.fillStyle = '#e63946';
-      ctx.fillRect(8, -6, 6, 11);
-      // Electric blue rune edge
+      // Guitar headstock & tuning pegs
+      ctx.fillStyle = outline;
+      ctx.fillRect(-30, -5, 42, 9);
+      ctx.fillStyle = '#c48f47'; // maple neck
+      ctx.fillRect(-26, -3, 36, 5);
+      ctx.fillStyle = '#e8eef7'; // fretboard frets & strings
+      ctx.fillRect(-24, -1, 32, 1);
+      ctx.fillStyle = '#f5c242'; // tuning pegs
+      ctx.fillRect(-29, -6, 3, 2);
+      ctx.fillRect(-25, -6, 3, 2);
+      // Double-bladed heavy battle-axe guitar body
+      ctx.fillStyle = outline;
+      ctx.fillRect(8, -19, 24, 38);
+      ctx.fillStyle = '#8fa4bd'; // forged steel blade base
+      ctx.fillRect(10, -17, 20, 34);
+      ctx.fillStyle = '#d4e4f7'; // sharp bevel edge
+      ctx.fillRect(25, -17, 4, 34);
+      ctx.fillStyle = '#b8253b'; // crimson rock body center
+      ctx.fillRect(12, -11, 13, 22);
+      ctx.fillStyle = '#181c28'; // humbucker pickups
+      ctx.fillRect(15, -7, 6, 4);
+      ctx.fillRect(15, 3, 6, 4);
+      // Glowing cyan rune edge
       ctx.fillStyle = '#5ce1e6';
-      ctx.fillRect(15, -9, 2, 17);
+      ctx.fillRect(28, -16, 2, 32);
       ctx.restore();
 
-      // Idle flair: crushing a craft beer tallboy on forehead occasionally!
-      if (idleFlair && Math.floor(tick / 40) % 2 === 1) {
+      // Idle flair: crushing a golden IPA tallboy on forehead!
+      if (idleFlair && Math.floor(tick / 42) % 2 === 1) {
+        ctx.fillStyle = outline;
+        ctx.fillRect(headX + 12, headY - 7, 10, 14);
         ctx.fillStyle = '#f5c242';
-        ctx.fillRect(4, headY - 3, 4, 7);
+        ctx.fillRect(headX + 13, headY - 6, 8, 12);
+        ctx.fillStyle = '#d93848';
+        ctx.fillRect(headX + 13, headY - 2, 8, 4);
       }
     }
 
@@ -387,13 +752,20 @@ export class ActorRenderer {
     ctx: CanvasRenderingContext2D,
     enemy: EnemyEntity,
     cameraX: number,
+    alpha: number,
     tick: number,
     lights: LightSource[]
   ): void {
-    const sx = Math.round(enemy.x - cameraX);
-    const sy = Math.round(enemy.y - enemy.z);
+    const ix = lerp(enemy.prevX, enemy.x, alpha);
+    const iy = lerp(enemy.prevY, enemy.y, alpha);
+    const iz = lerp(enemy.prevZ, enemy.z, alpha);
+    const vibX =
+      enemy.localHitStopFrames > 0 ? (tick % 2 === 0 ? 1.8 : -1.8) : 0;
 
-    this.drawShadow(ctx, sx, enemy.y, enemy.isBoss ? 20 : 13, enemy.z);
+    const sx = Math.round(ix - cameraX + vibX);
+    const sy = Math.round(iy - iz);
+
+    this.drawContactShadow(ctx, Math.round(ix - cameraX), iy, enemy.isBoss ? 38 : 20, iz);
 
     if (
       this.sprites.drawIfRegistered(
@@ -411,186 +783,319 @@ export class ActorRenderer {
 
     const flash = enemy.flashFrames > 0;
     const frozen = enemy.freezeFrames > 0;
-    const stride = enemy.state === 'approach' ? Math.sin(tick * 0.32) * 4 : 0;
+    const walking = enemy.state === 'approach';
+    const walkRad = (Math.floor((tick * 0.25) % 8) / 8) * Math.PI * 2;
+    const stride = walking ? Math.sin(walkRad) * 9 : 0;
+    const rim = this.sampleRimColor(ix, iy, lights);
+    const outline = '#090c14';
 
     ctx.save();
     ctx.translate(sx, sy);
 
     if (enemy.state === 'knockdown' || enemy.state === 'dead') {
-      ctx.translate(0, -6);
+      ctx.translate(0, -14);
       ctx.rotate(-enemy.facing * (Math.PI / 2));
     } else {
       ctx.scale(enemy.facing, 1);
     }
 
     if (enemy.kind === 'hipster_ninja') {
-      // Agile beanie + plaid scarf + dark stealth hoodie
-      ctx.fillStyle = flash ? '#fff' : '#1b1d2b';
-      ctx.fillRect(-5 + stride * 0.4, -13, 4, 12);
-      ctx.fillRect(1 - stride * 0.4, -13, 4, 12);
-      ctx.fillRect(-6, -27, 12, 14);
-      // Scarf & Beanie
-      ctx.fillStyle = flash ? '#fff' : '#d94a64';
-      ctx.fillRect(-7, -28, 14, 4);
-      ctx.fillRect(-10, -26, 5, 6);
-      // Head + ninja mask
+      // Articulated ~84px Hi-Bit Hipster Ninja Punk!
+      // Legs
+      ctx.fillStyle = outline;
+      ctx.fillRect(-10 + stride * 0.5, -31, 9, 31);
+      ctx.fillRect(2 - stride * 0.5, -31, 9, 31);
+      ctx.fillStyle = flash ? '#fff' : '#1b1f2e';
+      ctx.fillRect(-9 + stride * 0.5, -30, 7, 24);
+      ctx.fillRect(3 - stride * 0.5, -30, 7, 24);
+      // Crimson shin wraps & sneakers
+      ctx.fillStyle = '#c4364e';
+      ctx.fillRect(-9 + stride * 0.5, -14, 7, 7);
+      ctx.fillRect(3 - stride * 0.5, -14, 7, 7);
+      ctx.fillStyle = '#e8eef7';
+      ctx.fillRect(-9 + stride * 0.5, -5, 10, 5);
+      ctx.fillRect(3 - stride * 0.5, -5, 10, 5);
+      // Stealth hoodie torso
+      ctx.fillStyle = outline;
+      ctx.fillRect(-13, -62, 26, 33);
+      ctx.fillStyle = flash ? '#fff' : '#202436';
+      ctx.fillRect(-12, -61, 24, 31);
+      ctx.fillStyle = flash ? '#fff' : '#323854';
+      ctx.fillRect(-8, -59, 10, 14);
+      // Flowing plaid scarf
+      const scarfWave = Math.sin(tick * 0.25) * 3;
+      ctx.fillStyle = flash ? '#fff' : '#d9445f';
+      ctx.fillRect(-13, -62, 26, 8);
+      ctx.fillRect(-24, -60 + scarfWave, 14, 7);
+      ctx.fillStyle = '#ffd166';
+      ctx.fillRect(-22, -58 + scarfWave, 10, 2);
+      // Head, ninja mask & mustard knit beanie
+      ctx.fillStyle = outline;
+      ctx.fillRect(-9, -82, 19, 21);
       ctx.fillStyle = flash ? '#fff' : '#e6b89c';
-      ctx.fillRect(-4, -36, 9, 8);
-      ctx.fillStyle = '#1b1d2b';
-      ctx.fillRect(-4, -33, 9, 5);
-      // Mustard knit beanie
-      ctx.fillStyle = '#e09f3e';
-      ctx.fillRect(-5, -40, 10, 5);
-      // Attack kick/slash
+      ctx.fillRect(-8, -81, 17, 19);
+      ctx.fillStyle = '#181c2b'; // lower mask
+      ctx.fillRect(-8, -71, 17, 9);
+      ctx.fillStyle = '#ffffff'; // fierce eyes
+      ctx.fillRect(2, -75, 4, 2);
+      ctx.fillStyle = '#e09f3e'; // knit beanie
+      ctx.fillRect(-10, -86, 20, 9);
+      ctx.fillStyle = '#b57b24';
+      ctx.fillRect(-10, -79, 20, 2);
+      // Kunai slash
       if (enemy.state === 'attack') {
-        ctx.fillStyle = '#5ce1e6';
-        ctx.fillRect(6, -24, 12, 4);
+        ctx.strokeStyle = '#5ce1e6';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(10, -48, 22, -0.9, 0.8);
+        ctx.stroke();
       }
     } else if (enemy.kind === 'aggressive_barista') {
-      // Green/brown espresso apron, white shirt, mustache, tamper weapon, optional metal tray shield!
-      ctx.fillStyle = flash ? '#fff' : '#262936';
-      ctx.fillRect(-5 + stride * 0.4, -13, 5, 13);
-      ctx.fillRect(1 - stride * 0.4, -13, 5, 13);
-      ctx.fillStyle = flash ? '#fff' : '#e8e4dc';
-      ctx.fillRect(-7, -29, 14, 16);
-      // Barista apron
-      ctx.fillStyle = flash ? '#fff' : '#1d6b4c';
-      ctx.fillRect(-5, -27, 10, 16);
-      // Head + handlebar mustache + cap
-      ctx.fillStyle = flash ? '#fff' : '#f0c2a2';
-      ctx.fillRect(-5, -38, 10, 9);
-      ctx.fillStyle = '#4a2e1b';
-      ctx.fillRect(-3, -32, 8, 2);
-      ctx.fillStyle = '#1d6b4c';
-      ctx.fillRect(-6, -41, 12, 4);
-      // Serving tray shield (breakable with Gungnir's Rail-Shot!)
+      // Articulated ~88px Aggressive Barista with espresso apron & metallic tray shield!
+      ctx.fillStyle = outline;
+      ctx.fillRect(-10 + stride * 0.5, -32, 10, 32);
+      ctx.fillRect(2 - stride * 0.5, -32, 10, 32);
+      ctx.fillStyle = flash ? '#fff' : '#262b3b';
+      ctx.fillRect(-9 + stride * 0.5, -31, 8, 26);
+      ctx.fillRect(3 - stride * 0.5, -31, 8, 26);
+      // Rolled-sleeve white shirt & forest-green barista apron
+      ctx.fillStyle = outline;
+      ctx.fillRect(-15, -65, 30, 35);
+      ctx.fillStyle = flash ? '#fff' : '#ebe6dc';
+      ctx.fillRect(-14, -64, 28, 33);
+      ctx.fillStyle = flash ? '#fff' : '#196346';
+      ctx.fillRect(-11, -60, 22, 34);
+      ctx.fillStyle = flash ? '#fff' : '#278a62';
+      ctx.fillRect(-8, -58, 12, 14);
+      // Apron neck strap & pocket
+      ctx.fillStyle = '#104530';
+      ctx.fillRect(-7, -42, 14, 9);
+      // Head, handlebar mustache & flat cap
+      ctx.fillStyle = outline;
+      ctx.fillRect(-10, -86, 20, 22);
+      ctx.fillStyle = flash ? '#fff' : '#f0c09e';
+      ctx.fillRect(-9, -85, 18, 20);
+      ctx.fillStyle = '#4a2e1b'; // handlebar mustache
+      ctx.fillRect(-4, -71, 14, 4);
+      ctx.fillRect(-6, -69, 3, 3);
+      ctx.fillRect(9, -69, 3, 3);
+      ctx.fillStyle = '#196346'; // barista cap
+      ctx.fillRect(-11, -90, 22, 8);
+      ctx.fillRect(2, -84, 12, 3);
+
+      // Gleaming Stainless Steel Espresso Tray Shield (shattered by Gungnir's Rail-Shot!)
       if (enemy.shieldHp > 0) {
-        ctx.fillStyle = '#c2d4e8';
-        ctx.fillRect(7, -32, 4, 22);
+        ctx.fillStyle = outline;
+        ctx.fillRect(14, -68, 9, 44);
+        ctx.fillStyle = '#b8cce0';
+        ctx.fillRect(15, -67, 7, 42);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(19, -66, 2, 40);
         ctx.fillStyle = '#5ce1e6';
-        ctx.fillRect(10, -32, 2, 22);
+        ctx.fillRect(21, -67, 2, 42);
       }
       if (enemy.state === 'attack') {
-        ctx.fillStyle = '#c97b36';
-        ctx.fillRect(6, -26, 11, 5);
+        ctx.fillStyle = '#d98a3b';
+        ctx.fillRect(12, -56, 20, 8);
       }
     } else if (enemy.kind === 'unicycle_bruiser') {
-      // Heavyweight bruiser on a tall wobbling unicycle!
+      // Heavyweight ~240lb Unicycle Bruiser!
       if (enemy.mounted) {
-        // Tall unicycle wheel
-        const wheelSpin = tick * 0.4;
-        ctx.strokeStyle = '#9aa8bd';
-        ctx.lineWidth = 3;
+        const wheelSpin = tick * 0.38;
+        ctx.strokeStyle = outline;
+        ctx.lineWidth = 7;
         ctx.beginPath();
-        ctx.arc(0, -10, 10, 0, Math.PI * 2);
+        ctx.arc(0, -18, 17, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.strokeStyle = '#9aaec4';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(0, -18, 16, 0, Math.PI * 2);
         ctx.stroke();
         ctx.strokeStyle = '#f5c242';
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.moveTo(Math.cos(wheelSpin) * 9, -10 + Math.sin(wheelSpin) * 9);
-        ctx.lineTo(-Math.cos(wheelSpin) * 9, -10 - Math.sin(wheelSpin) * 9);
-        ctx.stroke();
-        // Seat post
-        ctx.fillStyle = '#56647a';
-        ctx.fillRect(-2, -24, 4, 14);
-        ctx.translate(0, -14);
+        ctx.lineWidth = 2;
+        for (let sp = 0; sp < 3; sp++) {
+          const a = wheelSpin + (sp * Math.PI) / 3;
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(a) * 14, -18 + Math.sin(a) * 14);
+          ctx.lineTo(-Math.cos(a) * 14, -18 - Math.sin(a) * 14);
+          ctx.stroke();
+        }
+        // Fork & seat post
+        ctx.fillStyle = '#4e5d73';
+        ctx.fillRect(-3, -44, 6, 26);
+        ctx.translate(0, -28);
       }
-      // Big burly bruiser torso
-      ctx.fillStyle = flash ? '#fff' : '#303b54';
-      ctx.fillRect(-7, -14, 6, 14);
-      ctx.fillRect(1, -14, 6, 14);
-      ctx.fillStyle = flash ? '#fff' : '#b8422b';
-      ctx.fillRect(-10, -32, 20, 18);
-      // Suspenders
+      // Massive broad torso & plaid flannel + suspenders
+      ctx.fillStyle = outline;
+      ctx.fillRect(-13, -30, 12, 30);
+      ctx.fillRect(1, -30, 12, 30);
+      ctx.fillStyle = flash ? '#fff' : '#28334d';
+      ctx.fillRect(-12, -29, 10, 26);
+      ctx.fillRect(2, -29, 10, 26);
+
+      ctx.fillStyle = outline;
+      ctx.fillRect(-20, -68, 40, 40);
+      ctx.fillStyle = flash ? '#fff' : '#a83622';
+      ctx.fillRect(-19, -67, 38, 38);
+      ctx.fillStyle = flash ? '#fff' : '#d65238';
+      ctx.fillRect(-15, -65, 16, 16);
+      // Gold suspenders
       ctx.fillStyle = '#f5c242';
-      ctx.fillRect(-6, -32, 2, 18);
-      ctx.fillRect(4, -32, 2, 18);
-      // Head + lumberjack beard
+      ctx.fillRect(-12, -67, 4, 38);
+      ctx.fillRect(8, -67, 4, 38);
+      // Head & thick lumberjack beard
+      ctx.fillStyle = outline;
+      ctx.fillRect(-12, -90, 24, 23);
       ctx.fillStyle = flash ? '#fff' : '#f0bea0';
-      ctx.fillRect(-6, -42, 12, 10);
-      ctx.fillStyle = '#63351c';
-      ctx.fillRect(-6, -36, 12, 5);
-      // Windup glow
+      ctx.fillRect(-11, -89, 22, 21);
+      ctx.fillStyle = '#5c311a';
+      ctx.fillRect(-11, -77, 22, 11);
+      ctx.fillRect(-12, -93, 24, 7);
       if (enemy.state === 'windup' || enemy.state === 'charge') {
         ctx.fillStyle = '#ff6644';
-        ctx.fillRect(8, -28, 7, 7);
+        ctx.fillRect(14, -58, 12, 12);
       }
     } else if (enemy.kind === 'subzero_cyclist') {
-      // BOSS: THE SUB-ZERO CYCLIST! Armored cryo-biker on neon ice fat-bike
+      // BOSS (160x144 presence): THE SUB-ZERO CYCLIST on armored Cryo Fat-Bike!
       const isP2 = enemy.phase === 2;
-      const glowCol = isP2 ? '#ff4d94' : '#4de8ff';
+      const glow = isP2 ? '#ff4d94' : '#4de8ff';
+      const wheelSpin = tick * (isP2 ? 0.55 : 0.35);
 
-      // Cryo Fat-Bike Frame & Wheels
-      ctx.strokeStyle = glowCol;
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.arc(-14, -10, 10, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.arc(16, -10, 10, 0, Math.PI * 2);
-      ctx.stroke();
-
-      ctx.fillStyle = '#182436';
-      ctx.fillRect(-14, -16, 30, 5);
-      ctx.fillStyle = glowCol;
-      ctx.fillRect(-10, -14, 22, 2);
-      // Handlebars
-      ctx.fillStyle = '#cfd8e3';
-      ctx.fillRect(10, -28, 3, 14);
-      ctx.fillRect(8, -29, 8, 3);
-
-      // Boss Rider: Armored Cryo Jacket + Frost Cape + Aero Helmet
-      ctx.fillStyle = flash ? '#fff' : '#1b2d47';
-      ctx.fillRect(-11, -40, 20, 20);
-      // Ice shoulder pauldrons
-      ctx.fillStyle = flash ? '#fff' : '#7ef4ff';
-      ctx.fillRect(-13, -41, 7, 6);
-      ctx.fillRect(5, -41, 7, 6);
-      // Flowing frost cape
-      ctx.fillStyle = isP2 ? 'rgba(255, 77, 148, 0.72)' : 'rgba(92, 225, 230, 0.72)';
-      ctx.fillRect(-22, -38, 12, 16 + Math.sin(tick * 0.3) * 3);
-      // Aero Cryo-Helmet & glowing visor
-      ctx.fillStyle = flash ? '#fff' : '#d6eaff';
-      ctx.fillRect(-7, -51, 14, 11);
-      ctx.fillStyle = glowCol;
-      ctx.fillRect(-1, -48, 9, 4);
-
-      // Chain-lock / frost nova attack indicator
-      if (enemy.state === 'windup' || enemy.state === 'special') {
-        ctx.strokeStyle = glowCol;
-        ctx.lineWidth = 2;
+      // Massive glowing cryo fat-bike tires
+      [-28, 30].forEach((wxOff) => {
+        ctx.strokeStyle = outline;
+        ctx.lineWidth = 9;
         ctx.beginPath();
-        ctx.arc(0, -24, 26 + Math.sin(tick * 0.5) * 4, 0, Math.PI * 2);
+        ctx.arc(wxOff, -20, 19, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.strokeStyle = '#1b2638';
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.arc(wxOff, -20, 18, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.strokeStyle = glow;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(wxOff, -20, 14, 0, Math.PI * 2);
+        ctx.stroke();
+        // Spinning cryo turbine spokes
+        for (let s = 0; s < 3; s++) {
+          const a = wheelSpin + (s * Math.PI) / 3;
+          ctx.beginPath();
+          ctx.moveTo(wxOff + Math.cos(a) * 13, -20 + Math.sin(a) * 13);
+          ctx.lineTo(wxOff - Math.cos(a) * 13, -20 - Math.sin(a) * 13);
+          ctx.stroke();
+        }
+      });
+
+      // Armored Cryo Frame & Handlebars
+      ctx.fillStyle = outline;
+      ctx.fillRect(-30, -35, 62, 13);
+      ctx.fillStyle = '#1a273d';
+      ctx.fillRect(-28, -33, 58, 9);
+      ctx.fillStyle = glow;
+      ctx.fillRect(-20, -30, 40, 3);
+      ctx.fillStyle = '#cfdce8';
+      ctx.fillRect(18, -56, 6, 26);
+      ctx.fillRect(14, -58, 16, 5);
+
+      // Flowing tattered frost cape
+      const capeWave = Math.sin(tick * 0.28) * 5;
+      ctx.fillStyle = isP2 ? 'rgba(255, 77, 148, 0.78)' : 'rgba(77, 232, 255, 0.74)';
+      ctx.beginPath();
+      ctx.moveTo(-18, -76);
+      ctx.lineTo(-46, -54 + capeWave);
+      ctx.lineTo(-40, -38 + capeWave * 0.7);
+      ctx.lineTo(-14, -46);
+      ctx.closePath();
+      ctx.fill();
+
+      // Armored Cryo Rider Torso & Ice Pauldrons
+      ctx.fillStyle = outline;
+      ctx.fillRect(-22, -82, 40, 42);
+      ctx.fillStyle = flash ? '#fff' : '#1b2e4a';
+      ctx.fillRect(-20, -80, 36, 38);
+      ctx.fillStyle = flash ? '#fff' : '#2d4b73';
+      ctx.fillRect(-14, -76, 18, 22);
+      // Crystalline shoulder pauldrons
+      ctx.fillStyle = flash ? '#fff' : '#9ff7ff';
+      ctx.fillRect(-26, -84, 14, 12);
+      ctx.fillRect(10, -84, 14, 12);
+      ctx.fillStyle = glow;
+      ctx.fillRect(-24, -76, 10, 4);
+      ctx.fillRect(12, -76, 10, 4);
+
+      // Aero Cryo-Helmet & Glowing Visor
+      ctx.fillStyle = outline;
+      ctx.fillRect(-15, -106, 28, 25);
+      ctx.fillStyle = flash ? '#fff' : '#d6ebff';
+      ctx.fillRect(-14, -105, 26, 23);
+      ctx.fillStyle = '#8db4d9';
+      ctx.fillRect(-14, -90, 26, 8);
+      ctx.fillStyle = glow;
+      ctx.fillRect(-2, -100, 16, 8);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(4, -98, 6, 3);
+
+      // Attack telegraph frost ring
+      if (enemy.state === 'windup' || enemy.state === 'special') {
+        ctx.strokeStyle = glow;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(0, -52, 46 + Math.sin(tick * 0.5) * 6, 0, Math.PI * 2);
         ctx.stroke();
       }
 
       lights.push({
-        x: enemy.x,
-        y: sy - 24,
-        radius: isP2 ? 95 : 72,
-        color: glowCol,
-        intensity: isP2 ? 0.42 : 0.3,
+        x: ix,
+        y: sy - 50,
+        radius: isP2 ? 155 : 120,
+        color: glow,
+        intensity: isP2 ? 0.48 : 0.35,
       });
     }
 
-    // Frozen ice block overlay (Ant's Fimbulwinter Riff!)
+    // Subtle neon rim light on enemy back edge
+    if (rim && !flash && !enemy.isBoss) {
+      ctx.fillStyle = rim;
+      ctx.globalAlpha = 0.42;
+      ctx.fillRect(-12, -62, 2, 34);
+      ctx.globalAlpha = 1;
+    }
+
+    // Faceted Cracked Ice Encasement (El Monstro's Fimbulwinter Riff!)
     if (frozen) {
-      ctx.fillStyle = 'rgba(130, 240, 255, 0.52)';
-      ctx.fillRect(-14, -46, 28, 48);
+      const hBox = enemy.isBoss ? 112 : 94;
+      const wBox = enemy.isBoss ? 68 : 42;
+      ctx.fillStyle = 'rgba(120, 235, 255, 0.48)';
+      ctx.fillRect(-wBox / 2, -hBox, wBox, hBox + 2);
+      // Facet highlights & frost cracks
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.38)';
+      ctx.beginPath();
+      ctx.moveTo(-wBox / 2 + 2, -hBox + 2);
+      ctx.lineTo(-wBox / 2 + 16, -hBox + 2);
+      ctx.lineTo(-wBox / 2 + 2, -hBox + 28);
+      ctx.closePath();
+      ctx.fill();
       ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 1.5;
-      ctx.strokeRect(-14, -46, 28, 48);
+      ctx.lineWidth = 2;
+      ctx.strokeRect(-wBox / 2, -hBox, wBox, hBox + 2);
     }
 
     ctx.restore();
 
-    // Small overhead HP bar for damaged non-boss enemies
+    // Styled mini overhead HP bar for damaged non-boss enemies
     if (!enemy.isBoss && enemy.hp < enemy.maxHp && enemy.hp > 0) {
-      const bw = 24;
+      const bw = 38;
+      const bx = sx - bw / 2;
+      const by = sy - 98;
       ctx.fillStyle = '#090c14';
-      ctx.fillRect(sx - bw / 2 - 1, sy - 50, bw + 2, 5);
+      ctx.fillRect(bx - 1, by - 1, bw + 2, 6);
+      ctx.fillStyle = '#ffe066';
+      ctx.fillRect(bx, by, Math.max(1, Math.round((enemy.displayHp / enemy.maxHp) * bw)), 4);
       ctx.fillStyle = '#e63946';
-      ctx.fillRect(sx - bw / 2, sy - 49, Math.max(1, Math.round((enemy.hp / enemy.maxHp) * bw)), 3);
+      ctx.fillRect(bx, by, Math.max(1, Math.round((enemy.hp / enemy.maxHp) * bw)), 4);
     }
   }
 
@@ -603,67 +1108,112 @@ export class ActorRenderer {
     const sx = Math.round(prop.x - cameraX);
     const sy = Math.round(prop.y);
     const flash = prop.flashFrames > 0;
-    this.drawShadow(ctx, sx, sy, 14, 0);
+    const cracked = prop.hp < prop.maxHp * 0.6;
+    this.drawContactShadow(ctx, sx, sy, 22, 0);
 
     ctx.save();
     ctx.translate(sx, sy);
 
     if (prop.kind === 'beer_crate') {
-      ctx.fillStyle = flash ? '#fff' : '#8c5a2b';
-      ctx.fillRect(-12, -20, 24, 20);
-      ctx.strokeStyle = '#4f2f12';
-      ctx.lineWidth = 1.5;
-      ctx.strokeRect(-12, -20, 24, 20);
+      // Textured wood-grain IPA beer crate with iron corner brackets!
+      ctx.fillStyle = '#090c14';
+      ctx.fillRect(-20, -34, 40, 34);
+      ctx.fillStyle = flash ? '#fff' : '#804f24';
+      ctx.fillRect(-19, -33, 38, 32);
+      // Individual wood slats & grain lines
+      ctx.fillStyle = flash ? '#fff' : '#9c6633';
+      ctx.fillRect(-17, -31, 34, 8);
+      ctx.fillRect(-17, -21, 34, 8);
+      ctx.fillRect(-17, -11, 34, 8);
+      ctx.fillStyle = '#5c3616';
+      ctx.fillRect(-17, -23, 34, 2);
+      ctx.fillRect(-17, -13, 34, 2);
+      // Iron corner brackets & nails
+      ctx.fillStyle = '#6f7e91';
+      ctx.fillRect(-19, -33, 5, 5);
+      ctx.fillRect(14, -33, 5, 5);
+      ctx.fillRect(-19, -6, 5, 5);
+      ctx.fillRect(14, -6, 5, 5);
+      // Stenciled IPA craft label
       ctx.fillStyle = '#f5c242';
-      ctx.fillRect(-8, -14, 16, 6);
-      ctx.fillStyle = '#4f2f12';
-      ctx.font = 'bold 5px monospace';
+      ctx.fillRect(-11, -22, 22, 10);
+      ctx.fillStyle = '#3b210c';
+      ctx.font = 'bold 8px monospace';
       ctx.textAlign = 'center';
-      ctx.fillText('IPA', 0, -9);
+      ctx.fillText('IPA', 0, -14);
+      if (cracked) {
+        ctx.strokeStyle = '#140c06';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(-10, -30);
+        ctx.lineTo(2, -16);
+        ctx.lineTo(12, -4);
+        ctx.stroke();
+      }
     } else if (prop.kind === 'arcade_cabinet') {
-      ctx.fillStyle = flash ? '#fff' : '#262e4d';
-      ctx.fillRect(-11, -36, 22, 36);
-      // Glowing marquee + CRT screen
+      // Detailed scuffed 80s retro arcade cabinet with glowing CRT!
+      ctx.fillStyle = '#090c14';
+      ctx.fillRect(-19, -64, 38, 64);
+      ctx.fillStyle = flash ? '#fff' : '#222b4a';
+      ctx.fillRect(-18, -63, 36, 62);
+      ctx.fillStyle = '#323f69';
+      ctx.fillRect(-16, -61, 8, 58);
+      // Glowing marquee header
       ctx.fillStyle = '#ff4d8d';
-      ctx.fillRect(-9, -34, 18, 5);
+      ctx.fillRect(-15, -60, 30, 9);
+      ctx.fillStyle = '#ffe066';
+      ctx.fillRect(-11, -57, 22, 3);
+      // Recessed CRT monitor with scanlines
+      ctx.fillStyle = '#0d1424';
+      ctx.fillRect(-14, -48, 28, 20);
       ctx.fillStyle = '#5ce1e6';
-      ctx.fillRect(-8, -26, 16, 11);
-      // Joystick deck
+      ctx.fillRect(-12, -46, 24, 16);
+      ctx.fillStyle = 'rgba(0,0,0,0.22)';
+      for (let sl = -45; sl < -31; sl += 3) ctx.fillRect(-12, sl, 24, 1);
+      // Control deck + red joystick + coin door
       ctx.fillStyle = '#f5c242';
-      ctx.fillRect(-10, -14, 20, 3);
-      lights.push({
-        x: prop.x,
-        y: sy - 22,
-        radius: 42,
-        color: '#5ce1e6',
-        intensity: 0.28,
-      });
+      ctx.fillRect(-16, -26, 32, 5);
+      ctx.fillStyle = '#ff4d6d';
+      ctx.fillRect(-9, -30, 4, 4);
+      ctx.fillStyle = '#14192b';
+      ctx.fillRect(-9, -18, 18, 14);
+      ctx.fillStyle = '#ff595e';
+      ctx.fillRect(-5, -14, 3, 4);
+      ctx.fillRect(2, -14, 3, 4);
+      lights.push({ x: prop.x, y: sy - 38, radius: 66, color: '#5ce1e6', intensity: 0.3, reflectInPuddles: true });
     } else if (prop.kind === 'trash_can') {
-      ctx.fillStyle = flash ? '#fff' : '#5e6b7c';
-      ctx.fillRect(-9, -22, 18, 22);
-      ctx.fillStyle = '#8b99ab';
-      ctx.fillRect(-10, -25, 20, 4);
-      ctx.fillStyle = '#3d4754';
-      ctx.fillRect(-5, -19, 2, 15);
-      ctx.fillRect(0, -19, 2, 15);
-      ctx.fillRect(5, -19, 2, 15);
+      // Dented corrugated steel street trash can
+      ctx.fillStyle = '#090c14';
+      ctx.fillRect(-15, -40, 30, 40);
+      ctx.fillStyle = flash ? '#fff' : '#536173';
+      ctx.fillRect(-14, -36, 28, 35);
+      ctx.fillStyle = '#7e8fa3';
+      ctx.fillRect(-16, -42, 32, 6);
+      ctx.fillRect(-5, -45, 10, 3);
+      // Corrugated ribs & highlight
+      ctx.fillStyle = '#384352';
+      for (let rx = -9; rx <= 9; rx += 6) ctx.fillRect(rx, -33, 2, 29);
+      ctx.fillStyle = '#97a9bd';
+      ctx.fillRect(-11, -33, 2, 29);
     } else if (prop.kind === 'kombucha_keg') {
-      // Pressurized bright green/amber kombucha keg (explodes in fizzy shockwave!)
-      ctx.fillStyle = flash ? '#fff' : '#738290';
-      ctx.fillRect(-9, -24, 18, 24);
+      // Frost-beaded pressurized stainless steel kombucha keg!
+      ctx.fillStyle = '#090c14';
+      ctx.fillRect(-16, -42, 32, 42);
+      ctx.fillStyle = flash ? '#fff' : '#6c7c8c';
+      ctx.fillRect(-15, -41, 30, 40);
+      ctx.fillStyle = '#9fb2c4';
+      ctx.fillRect(-12, -39, 8, 36);
+      ctx.fillStyle = '#475563';
+      ctx.fillRect(-15, -31, 30, 3);
+      ctx.fillRect(-15, -13, 30, 3);
+      // Glowing green BOOCH hazard band
       ctx.fillStyle = '#7dff66';
-      ctx.fillRect(-9, -16, 18, 7);
-      ctx.fillStyle = '#182419';
-      ctx.font = 'bold 5px monospace';
+      ctx.fillRect(-15, -26, 30, 11);
+      ctx.fillStyle = '#142614';
+      ctx.font = 'bold 7px monospace';
       ctx.textAlign = 'center';
-      ctx.fillText('BOOCH', 0, -11);
-      lights.push({
-        x: prop.x,
-        y: sy - 14,
-        radius: 34,
-        color: '#7dff66',
-        intensity: 0.24,
-      });
+      ctx.fillText('BOOCH', 0, -18);
+      lights.push({ x: prop.x, y: sy - 22, radius: 52, color: '#7dff66', intensity: 0.28, reflectInPuddles: true });
     }
     ctx.restore();
   }
@@ -676,52 +1226,61 @@ export class ActorRenderer {
     lights: LightSource[]
   ): void {
     const sx = Math.round(item.x - cameraX);
-    const bob = Math.sin(tick * 0.16 + item.x) * 2.5;
+    const bob = Math.sin(tick * 0.16 + item.x) * 3;
     const sy = Math.round(item.y - item.z - bob);
 
-    this.drawShadow(ctx, sx, item.y, 7, item.z);
+    this.drawContactShadow(ctx, sx, item.y, 11, item.z);
 
     ctx.save();
     ctx.translate(sx, sy);
 
     if (item.kind === 'tallboy') {
+      ctx.fillStyle = '#090c14';
+      ctx.fillRect(-7, -24, 14, 23);
       ctx.fillStyle = '#f5c242';
-      ctx.fillRect(-4, -14, 8, 13);
-      ctx.fillStyle = '#d9e3f0';
-      ctx.fillRect(-4, -15, 8, 2);
+      ctx.fillRect(-6, -22, 12, 20);
+      ctx.fillStyle = '#e5eef7';
+      ctx.fillRect(-6, -23, 12, 3);
       ctx.fillStyle = '#c9384a';
-      ctx.fillRect(-4, -10, 8, 4);
+      ctx.fillRect(-6, -15, 12, 7);
     } else if (item.kind === 'crowler') {
+      ctx.fillStyle = '#090c14';
+      ctx.fillRect(-9, -26, 18, 25);
       ctx.fillStyle = '#2d9c8c';
-      ctx.fillRect(-5, -16, 10, 15);
+      ctx.fillRect(-8, -24, 16, 22);
       ctx.fillStyle = '#e5edf7';
-      ctx.fillRect(-5, -17, 10, 2);
+      ctx.fillRect(-8, -25, 16, 3);
       ctx.fillStyle = '#f5c242';
-      ctx.fillRect(-5, -11, 10, 5);
+      ctx.fillRect(-8, -16, 16, 8);
     } else if (item.kind === 'growler') {
-      ctx.fillStyle = '#9c5221';
-      ctx.fillRect(-6, -15, 12, 14);
-      ctx.fillRect(-3, -19, 6, 4);
+      ctx.fillStyle = '#090c14';
+      ctx.fillRect(-10, -24, 20, 23);
+      ctx.fillRect(-5, -30, 10, 7);
+      ctx.fillStyle = '#8c471b';
+      ctx.fillRect(-9, -23, 18, 21);
+      ctx.fillRect(-4, -29, 8, 6);
       ctx.fillStyle = '#f5c242';
-      ctx.fillRect(-4, -11, 8, 6);
+      ctx.fillRect(-7, -17, 14, 10);
     } else if (item.kind === 'pink_donut') {
       // Iconic Portland pink donut box!
+      ctx.fillStyle = '#090c14';
+      ctx.fillRect(-15, -18, 30, 17);
       ctx.fillStyle = '#ff7eb9';
-      ctx.fillRect(-9, -10, 18, 9);
+      ctx.fillRect(-14, -15, 28, 13);
       ctx.fillStyle = '#ffd1e8';
-      ctx.fillRect(-9, -12, 18, 3);
-      ctx.fillStyle = '#ff4081';
-      ctx.fillRect(-3, -8, 6, 4);
+      ctx.fillRect(-14, -17, 28, 4);
+      ctx.fillStyle = '#ff3b7f';
+      ctx.fillRect(-5, -12, 10, 6);
     }
 
     ctx.restore();
 
     lights.push({
       x: item.x,
-      y: sy - 8,
-      radius: 26,
+      y: sy - 10,
+      radius: 38,
       color: item.kind === 'pink_donut' ? '#ff7eb9' : '#f5c242',
-      intensity: 0.25,
+      intensity: 0.28,
     });
   }
 
@@ -729,49 +1288,53 @@ export class ActorRenderer {
     ctx: CanvasRenderingContext2D,
     scooter: ScooterHazard,
     cameraX: number,
+    alpha: number,
     tick: number,
     lights: LightSource[]
   ): void {
-    const sx = Math.round(scooter.x - cameraX);
+    const ix = lerp(scooter.prevX, scooter.x, alpha);
+    const sx = Math.round(ix - cameraX);
     const sy = Math.round(scooter.y);
 
     if (scooter.warningFrames > 0) {
-      // Flashing arcade lane warning arrow!
       if (Math.floor(tick / 4) % 2 === 0) {
-        const edgeX = scooter.facing === -1 ? 452 : 28;
+        const edgeX = scooter.facing === -1 ? 604 : 36;
         ctx.save();
-        ctx.fillStyle = '#7dff42';
-        ctx.fillRect(edgeX - 18, sy - 16, 36, 16);
         ctx.fillStyle = '#091408';
-        ctx.font = 'bold 9px monospace';
+        ctx.fillRect(edgeX - 24, sy - 22, 48, 20);
+        ctx.strokeStyle = '#76ff03';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(edgeX - 24, sy - 22, 48, 20);
+        ctx.fillStyle = '#76ff03';
+        ctx.font = 'bold 10px monospace';
         ctx.textAlign = 'center';
-        ctx.fillText('!LIME!', edgeX, sy - 5);
+        ctx.fillText('!LIME!', edgeX, sy - 8);
         ctx.restore();
       }
       return;
     }
 
-    this.drawShadow(ctx, sx, sy, 14, 0);
+    this.drawContactShadow(ctx, sx, sy, 22, 0);
     ctx.save();
     ctx.translate(sx, sy);
     ctx.scale(scooter.facing, 1);
-    // Bright lime scooter deck + stem + headlight
-    ctx.fillStyle = '#1b2029';
-    ctx.fillRect(-14, -5, 6, 5);
-    ctx.fillRect(8, -5, 6, 5);
+    ctx.fillStyle = '#090c14';
+    ctx.fillRect(-20, -9, 9, 9);
+    ctx.fillRect(11, -9, 9, 9);
     ctx.fillStyle = '#76ff03';
-    ctx.fillRect(-13, -8, 25, 4);
-    ctx.fillRect(8, -28, 3, 22);
+    ctx.fillRect(-19, -13, 37, 6);
+    ctx.fillRect(11, -44, 5, 34);
     ctx.fillStyle = '#ffffff';
-    ctx.fillRect(10, -26, 4, 3);
+    ctx.fillRect(14, -41, 6, 4);
     ctx.restore();
 
     lights.push({
-      x: scooter.x + scooter.facing * 12,
-      y: sy - 20,
-      radius: 44,
+      x: ix + scooter.facing * 18,
+      y: sy - 28,
+      radius: 64,
       color: '#76ff03',
-      intensity: 0.34,
+      intensity: 0.36,
+      reflectInPuddles: true,
     });
   }
 
@@ -779,91 +1342,120 @@ export class ActorRenderer {
     ctx: CanvasRenderingContext2D,
     proj: Projectile,
     cameraX: number,
+    alpha: number,
     tick: number,
     lights: LightSource[]
   ): void {
-    const sx = Math.round(proj.x - cameraX);
-    const sy = Math.round(proj.y - proj.z);
+    const ix = lerp(proj.prevX, proj.x, alpha);
+    const iy = lerp(proj.prevY, proj.y, alpha);
+    const iz = lerp(proj.prevZ, proj.z, alpha);
+    const sx = Math.round(ix - cameraX);
+    const sy = Math.round(iy - iz);
 
     ctx.save();
     ctx.translate(sx, sy);
 
     if (proj.kind === 'blaster_bolt' || proj.kind === 'ebike_bolt') {
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(-6, -2, 12, 4);
       ctx.fillStyle = '#5ce1e6';
-      ctx.fillRect(-8, -3, 16, 2);
-      ctx.fillRect(-8, 1, 16, 2);
-      lights.push({ x: proj.x, y: sy, radius: 24, color: '#5ce1e6', intensity: 0.35 });
+      ctx.fillRect(-12, -4, 24, 8);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(-9, -2, 18, 4);
+      lights.push({ x: ix, y: sy, radius: 34, color: '#5ce1e6', intensity: 0.36 });
     } else if (proj.kind === 'gungnir_rail') {
-      // Odin's piercing golden spear-beam!
-      ctx.fillStyle = '#fff9d6';
-      ctx.fillRect(-26, -3, 52, 6);
+      // Piercing Golden Spear-Beam with Rune Flare!
+      ctx.fillStyle = 'rgba(245, 194, 66, 0.55)';
+      ctx.fillRect(-46, -8, 92, 16);
       ctx.fillStyle = '#f5c242';
-      ctx.fillRect(-32, -5, 64, 2);
-      ctx.fillRect(-32, 3, 64, 2);
-      lights.push({ x: proj.x, y: sy, radius: 56, color: '#f5c242', intensity: 0.52 });
+      ctx.fillRect(-42, -5, 84, 10);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(-38, -2, 76, 4);
+      lights.push({ x: ix, y: sy, radius: 86, color: '#f5c242', intensity: 0.55, reflectInPuddles: true });
     } else if (proj.kind === 'mjolnir_keg') {
-      // Ant's spinning iron-banded boomerang craft keg!
-      ctx.rotate((proj.spinAngle ?? tick * 0.4));
-      ctx.fillStyle = '#b87435';
-      ctx.fillRect(-8, -10, 16, 20);
-      ctx.fillStyle = '#9aaec4';
-      ctx.fillRect(-9, -7, 18, 3);
-      ctx.fillRect(-9, 4, 18, 3);
-      ctx.strokeStyle = '#5ce1e6';
-      ctx.lineWidth = 1.5;
-      ctx.strokeRect(-10, -11, 20, 22);
-      lights.push({ x: proj.x, y: sy, radius: 38, color: '#5ce1e6', intensity: 0.38 });
+      // Spinning iron-banded oak craft keg + cyan wind vortex!
+      ctx.strokeStyle = 'rgba(92, 225, 230, 0.65)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, 18, 0, Math.PI * 1.5);
+      ctx.stroke();
+      ctx.rotate(proj.spinAngle ?? tick * 0.42);
+      ctx.fillStyle = '#090c14';
+      ctx.fillRect(-12, -15, 24, 30);
+      ctx.fillStyle = '#a8672e';
+      ctx.fillRect(-10, -13, 20, 26);
+      ctx.fillStyle = '#8fa6bd';
+      ctx.fillRect(-12, -9, 24, 4);
+      ctx.fillRect(-12, 5, 24, 4);
+      lights.push({ x: ix, y: sy, radius: 58, color: '#5ce1e6', intensity: 0.4 });
     } else if (proj.kind === 'bifrost_decoy') {
-      // Rainbow-pixel blinking decoy before explosion!
       const rainbow = ['#ff4d6d', '#ffbe0b', '#8ac926', '#1982c4', '#9b5de5'];
-      ctx.fillStyle = rainbow[Math.floor(tick / 2) % rainbow.length];
-      ctx.fillRect(-7, -34, 14, 34);
+      const col = rainbow[Math.floor(tick / 2) % rainbow.length];
+      ctx.fillStyle = col;
+      ctx.globalAlpha = 0.8;
+      ctx.fillRect(-14, -76, 28, 76);
       ctx.strokeStyle = '#ffffff';
-      ctx.strokeRect(-8, -35, 16, 36);
-      lights.push({
-        x: proj.x,
-        y: sy - 16,
-        radius: 52,
-        color: rainbow[Math.floor(tick / 2) % rainbow.length],
-        intensity: 0.45,
-      });
+      ctx.lineWidth = 2;
+      ctx.strokeRect(-15, -77, 30, 78);
+      lights.push({ x: ix, y: sy - 38, radius: 78, color: col, intensity: 0.52, reflectInPuddles: true });
     } else if (proj.kind === 'raven_zap') {
       ctx.fillStyle = '#ffe566';
-      ctx.fillRect(-5, -2, 10, 4);
-      lights.push({ x: proj.x, y: sy, radius: 22, color: '#ffe566', intensity: 0.4 });
+      ctx.fillRect(-9, -3, 18, 6);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(-6, -1, 12, 2);
+      lights.push({ x: ix, y: sy, radius: 32, color: '#ffe566', intensity: 0.42 });
     } else if (proj.kind === 'latte_splash') {
       ctx.fillStyle = '#d99b66';
       ctx.beginPath();
-      ctx.arc(0, 0, 6, 0, Math.PI * 2);
+      ctx.arc(0, 0, 8, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = '#fff5e6';
-      ctx.fillRect(-3, -3, 4, 3);
+      ctx.fillRect(-4, -4, 5, 4);
     } else if (proj.kind === 'ninja_kunai') {
       ctx.fillStyle = '#dce6f2';
-      ctx.fillRect(-5, -1, 10, 2);
+      ctx.fillRect(-8, -2, 16, 4);
       ctx.fillStyle = '#ff4d6d';
-      ctx.fillRect(-7, -2, 3, 4);
+      ctx.fillRect(-11, -3, 4, 6);
     } else if (proj.kind === 'cryo_shard') {
       ctx.fillStyle = '#9ef7ff';
       ctx.beginPath();
-      ctx.moveTo(8, 0);
-      ctx.lineTo(-6, -5);
-      ctx.lineTo(-3, 0);
-      ctx.lineTo(-6, 5);
+      ctx.moveTo(12, 0);
+      ctx.lineTo(-9, -7);
+      ctx.lineTo(-4, 0);
+      ctx.lineTo(-9, 7);
       ctx.closePath();
       ctx.fill();
-      lights.push({ x: proj.x, y: sy, radius: 28, color: '#4de8ff', intensity: 0.42 });
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(-2, -2, 8, 4);
+      lights.push({ x: ix, y: sy, radius: 42, color: '#4de8ff', intensity: 0.45 });
     } else if (proj.kind === 'drone_laser') {
       ctx.fillStyle = '#ff4d6d';
-      ctx.fillRect(-7, -2, 14, 4);
+      ctx.fillRect(-11, -3, 22, 6);
       ctx.fillStyle = '#fff';
-      ctx.fillRect(-4, -1, 8, 2);
-      lights.push({ x: proj.x, y: sy, radius: 24, color: '#ff4d6d', intensity: 0.35 });
+      ctx.fillRect(-7, -1, 14, 2);
+      lights.push({ x: ix, y: sy, radius: 34, color: '#ff4d6d', intensity: 0.36 });
     }
 
     ctx.restore();
+  }
+
+  public drawShellCasings(
+    ctx: CanvasRenderingContext2D,
+    shells: ShellCasing[],
+    cameraX: number
+  ): void {
+    for (const s of shells) {
+      if (!s.active) continue;
+      const sx = Math.round(s.x - cameraX);
+      const sy = Math.round(s.y - s.z);
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, s.life / 24);
+      ctx.translate(sx, sy);
+      ctx.rotate(s.angle);
+      ctx.fillStyle = '#d4a024';
+      ctx.fillRect(-2, -1, 4, 2);
+      ctx.fillStyle = '#fff3b0';
+      ctx.fillRect(-1, -1, 2, 1);
+      ctx.restore();
+    }
   }
 
   public drawParticles(
@@ -872,13 +1464,40 @@ export class ActorRenderer {
     cameraX: number
   ): void {
     for (const p of particles) {
+      if (!p.active) continue;
       const sx = Math.round(p.x - cameraX);
       const sy = Math.round(p.y - p.z);
+      const ratio = Math.max(0, p.life / p.maxLife);
       ctx.save();
-      ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+      ctx.globalAlpha = ratio;
       if (p.glow) ctx.globalCompositeOperation = 'lighter';
-      ctx.fillStyle = p.color;
-      ctx.fillRect(sx - p.size / 2, sy - p.size / 2, p.size, p.size);
+
+      if (p.kind === 'rune_ring') {
+        ctx.strokeStyle = p.color;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.ellipse(sx, sy, p.size * 0.45, p.size, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (p.kind === 'hit_ray') {
+        // Directional comic/arcade hit-spark ray!
+        ctx.strokeStyle = p.color;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(sx + Math.cos(p.angle) * (p.size * 1.9), sy + Math.sin(p.angle) * (p.size * 1.9));
+        ctx.stroke();
+      } else if (p.kind === 'lightning') {
+        ctx.strokeStyle = p.color;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(sx - 4, sy - 4);
+        ctx.lineTo(sx + 2, sy);
+        ctx.lineTo(sx - 2, sy + 5);
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = p.color;
+        ctx.fillRect(Math.round(sx - p.size / 2), Math.round(sy - p.size / 2), p.size, p.size);
+      }
       ctx.restore();
     }
   }
@@ -889,11 +1508,15 @@ export class ActorRenderer {
     cameraX: number
   ): void {
     for (const ft of texts) {
-      const sx = Math.round(ft.x - cameraX);
+      if (!ft.active) continue;
+      const fontSize = Math.round(12 * ft.scale);
+      const halfEst = Math.min(120, Math.ceil((ft.text.length * fontSize * 0.62) / 2) + 8);
+      const rawSx = Math.round(ft.x - cameraX);
+      const sx = Math.max(halfEst, Math.min(640 - halfEst, rawSx));
       const sy = Math.round(ft.y - ft.z);
       ctx.save();
-      ctx.globalAlpha = Math.min(1, (ft.life / ft.maxLife) * 1.4);
-      ctx.font = `bold ${Math.round(9 * (ft.scale ?? 1))}px monospace`;
+      ctx.globalAlpha = Math.min(1, (ft.life / ft.maxLife) * 1.45);
+      ctx.font = `bold ${fontSize}px monospace`;
       ctx.textAlign = 'center';
       ctx.fillStyle = '#070911';
       ctx.fillText(ft.text, sx + 1, sy + 1);

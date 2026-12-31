@@ -8,6 +8,7 @@ import {
   EnemyEntity,
   EnemyKind,
   HeroEntity,
+  ParticleKind,
   Projectile,
 } from '../engine/types';
 import { nextUid } from './heroSystem';
@@ -28,131 +29,101 @@ export interface EnemyCallbacks {
     color: string,
     count: number,
     speed?: number,
-    glow?: boolean
+    glow?: boolean,
+    kind?: ParticleKind
   ) => void;
   spawnText: (x: number, y: number, z: number, text: string, color: string, scale?: number) => void;
   playSound: (sfx: 'hit' | 'heavy' | 'blaster' | 'riff' | 'suplex') => void;
 }
 
 export function createEnemy(kind: EnemyKind, x: number, y: number): EnemyEntity {
+  const base = {
+    x,
+    y,
+    z: 0,
+    prevX: x,
+    prevY: y,
+    prevZ: 0,
+    vx: 0,
+    vy: 0,
+    vz: 0,
+    facing: -1 as const,
+    state: 'approach' as const,
+    stateFrame: 0,
+    stateDuration: 0,
+    flashFrames: 0,
+    localHitStopFrames: 0,
+    freezeFrames: 0,
+    hitDone: false,
+    phase: 1 as const,
+    attackPattern: 0,
+  };
+
   if (kind === 'hipster_ninja') {
     return {
+      ...base,
       id: nextUid('ninja'),
       kind,
       name: 'HIPSTER NINJA PUNK',
       isBoss: false,
-      x,
-      y,
-      z: 0,
-      vx: 0,
-      vy: 0,
-      vz: 0,
-      facing: -1,
-      hp: 46,
-      maxHp: 46,
+      hp: 48,
+      displayHp: 48,
+      maxHp: 48,
       shieldHp: 0,
       maxShieldHp: 0,
-      state: 'approach',
-      stateFrame: 0,
-      stateDuration: 0,
       aiCooldown: 20 + Math.floor(Math.random() * 25),
-      flashFrames: 0,
-      freezeFrames: 0,
-      hitDone: false,
-      phase: 1,
       mounted: false,
-      attackPattern: 0,
       scoreValue: 250,
     };
   }
   if (kind === 'aggressive_barista') {
     return {
+      ...base,
       id: nextUid('barista'),
       kind,
       name: 'AGGRESSIVE BARISTA',
       isBoss: false,
-      x,
-      y,
-      z: 0,
-      vx: 0,
-      vy: 0,
-      vz: 0,
-      facing: -1,
-      hp: 58,
-      maxHp: 58,
-      shieldHp: 22, // Espresso tray shield: shattered by Gungnir's Rail-Shot or heavy hits!
-      maxShieldHp: 22,
-      state: 'approach',
-      stateFrame: 0,
-      stateDuration: 0,
+      hp: 60,
+      displayHp: 60,
+      maxHp: 60,
+      shieldHp: 24,
+      maxShieldHp: 24,
       aiCooldown: 30 + Math.floor(Math.random() * 25),
-      flashFrames: 0,
-      freezeFrames: 0,
-      hitDone: false,
-      phase: 1,
       mounted: false,
-      attackPattern: 0,
       scoreValue: 350,
     };
   }
   if (kind === 'unicycle_bruiser') {
     return {
+      ...base,
       id: nextUid('unicycle'),
       kind,
       name: 'UNICYCLE BRUISER',
       isBoss: false,
-      x,
-      y,
-      z: 0,
-      vx: 0,
-      vy: 0,
-      vz: 0,
-      facing: -1,
-      hp: 86,
-      maxHp: 86,
+      hp: 90,
+      displayHp: 90,
+      maxHp: 90,
       shieldHp: 0,
       maxShieldHp: 0,
-      state: 'approach',
-      stateFrame: 0,
-      stateDuration: 0,
       aiCooldown: 35,
-      flashFrames: 0,
-      freezeFrames: 0,
-      hitDone: false,
-      phase: 1,
       mounted: true,
-      attackPattern: 0,
       scoreValue: 500,
     };
   }
 
-  // BOSS: THE SUB-ZERO CYCLIST!
   return {
+    ...base,
     id: nextUid('boss_cyclist'),
     kind: 'subzero_cyclist',
     name: 'THE SUB-ZERO CYCLIST',
     isBoss: true,
-    x,
-    y,
-    z: 0,
-    vx: 0,
-    vy: 0,
-    vz: 0,
-    facing: -1,
-    hp: 360,
-    maxHp: 360,
+    hp: 380,
+    displayHp: 380,
+    maxHp: 380,
     shieldHp: 0,
     maxShieldHp: 0,
-    state: 'approach',
-    stateFrame: 0,
-    stateDuration: 0,
     aiCooldown: 48,
-    flashFrames: 0,
-    freezeFrames: 0,
-    hitDone: false,
-    phase: 1,
     mounted: true,
-    attackPattern: 0,
     scoreValue: 3000,
   };
 }
@@ -164,54 +135,61 @@ export function updateEnemy(
   cameraMaxX: number,
   cb: EnemyCallbacks
 ): void {
+  enemy.prevX = enemy.x;
+  enemy.prevY = enemy.y;
+  enemy.prevZ = enemy.z;
+
+  if (enemy.displayHp > enemy.hp) {
+    enemy.displayHp = Math.max(enemy.hp, enemy.displayHp - Math.max(0.45, (enemy.displayHp - enemy.hp) * 0.09));
+  } else {
+    enemy.displayHp = enemy.hp;
+  }
+
   if (enemy.state === 'dead') {
     enemy.stateFrame++;
+    return;
+  }
+
+  // Localized per-entity hit-stop freeze!
+  if (enemy.localHitStopFrames > 0) {
+    enemy.localHitStopFrames--;
     return;
   }
 
   if (enemy.flashFrames > 0) enemy.flashFrames--;
   if (enemy.aiCooldown > 0) enemy.aiCooldown--;
 
-  // Grabbed by Ant's Midgard Suplex (controlled by heroSystem)
-  if (enemy.state === 'grabbed') {
-    return;
-  }
+  if (enemy.state === 'grabbed') return;
 
-  // Frozen by Ant's Fimbulwinter Riff!
   if (enemy.freezeFrames > 0) {
     enemy.freezeFrames--;
     enemy.state = 'frozen';
     if (enemy.freezeFrames === 0) {
       enemy.state = 'approach';
-      cb.spawnParticles(enemy.x, enemy.y, 20, '#9ff7ff', 8, 2.5, true);
+      cb.spawnParticles(enemy.x, enemy.y, 44, '#9ff7ff', 10, 3.6, true, 'frost');
     }
     return;
   }
 
-  // Boss Phase 2 transition at 50% HP!
   if (enemy.isBoss && enemy.phase === 1 && enemy.hp <= enemy.maxHp * 0.5) {
     enemy.phase = 2;
     enemy.state = 'special';
     enemy.stateFrame = 0;
     enemy.stateDuration = 40;
     cb.playSound('riff');
-    cb.spawnText(enemy.x, enemy.y, 58, 'SUB-ZERO OVERDRIVE!', '#ff4d94', 1.3);
-    cb.spawnParticles(enemy.x, enemy.y, 24, '#ff4d94', 24, 4.5, true);
-    // Summon two hipster ninja wingmen
-    cb.spawnEnemy('hipster_ninja', cameraMinX + 12, 180);
-    cb.spawnEnemy('hipster_ninja', cameraMaxX - 12, 234);
+    cb.spawnText(enemy.x, enemy.y, 114, 'SUB-ZERO OVERDRIVE!', '#ff4d94', 1.3);
+    cb.spawnParticles(enemy.x, enemy.y, 50, '#ff4d94', 28, 5.4, true, 'frost');
+    cb.spawnEnemy('hipster_ninja', cameraMinX + 20, 236);
+    cb.spawnEnemy('hipster_ninja', cameraMaxX - 20, 310);
   }
 
-  // Apply vertical gravity
   if (enemy.z > 0 || enemy.vz !== 0) {
     enemy.vz -= GRAVITY;
     enemy.z += enemy.vz;
     if (enemy.z <= 0) {
       enemy.z = 0;
       enemy.vz = 0;
-      if (enemy.state === 'knockdown') {
-        enemy.vx *= 0.4;
-      }
+      if (enemy.state === 'knockdown') enemy.vx *= 0.4;
     }
   }
 
@@ -223,7 +201,7 @@ export function updateEnemy(
       enemy.state = 'approach';
       enemy.stateFrame = 0;
     }
-    clampEnemyBounds(enemy, cameraMinX - 40, cameraMaxX + 40);
+    clampEnemyBounds(enemy, cameraMinX - 50, cameraMaxX + 50);
     return;
   }
 
@@ -231,17 +209,16 @@ export function updateEnemy(
     enemy.stateFrame++;
     enemy.x += enemy.vx;
     enemy.vx *= 0.9;
-    // Unicycle bruiser loses unicycle on knockdown!
     if (enemy.kind === 'unicycle_bruiser' && enemy.mounted) {
       enemy.mounted = false;
-      cb.spawnText(enemy.x, enemy.y, 34, 'DISMOUNTED!', '#f5c242', 0.95);
+      cb.spawnText(enemy.x, enemy.y, 76, 'DISMOUNTED!', '#f5c242', 1.0);
     }
     if (enemy.z === 0 && enemy.stateFrame > 36) {
       enemy.state = 'getup';
       enemy.stateFrame = 0;
       enemy.stateDuration = 16;
     }
-    clampEnemyBounds(enemy, cameraMinX - 24, cameraMaxX + 24);
+    clampEnemyBounds(enemy, cameraMinX - 32, cameraMaxX + 32);
     return;
   }
 
@@ -255,12 +232,10 @@ export function updateEnemy(
     return;
   }
 
-  // Pick nearest living hero
   const aliveHeroes = heroes.filter((h) => h.action !== 'ko');
   if (aliveHeroes.length === 0) return;
   const target = aliveHeroes.reduce((best, cur) =>
-    Math.hypot(cur.x - enemy.x, cur.y - enemy.y) <
-    Math.hypot(best.x - enemy.x, best.y - enemy.y)
+    Math.hypot(cur.x - enemy.x, cur.y - enemy.y) < Math.hypot(best.x - enemy.x, best.y - enemy.y)
       ? cur
       : best
   );
@@ -268,13 +243,11 @@ export function updateEnemy(
   const dx = target.x - enemy.x;
   const dy = target.y - enemy.y;
 
-  // --- BOSS: THE SUB-ZERO CYCLIST AI ---
   if (enemy.kind === 'subzero_cyclist') {
     updateSubZeroBoss(enemy, target, aliveHeroes, cameraMinX, cameraMaxX, cb);
     return;
   }
 
-  // --- STANDARD ENEMIES ---
   if (enemy.state === 'windup') {
     enemy.stateFrame++;
     if (enemy.stateFrame >= enemy.stateDuration) {
@@ -282,7 +255,7 @@ export function updateEnemy(
         enemy.state = 'charge';
         enemy.stateFrame = 0;
         enemy.stateDuration = 34;
-        enemy.vx = enemy.facing * 5.2;
+        enemy.vx = enemy.facing * 6.8;
         enemy.hitDone = false;
       } else {
         enemy.state = 'attack';
@@ -299,8 +272,8 @@ export function updateEnemy(
     enemy.x += enemy.vx;
     if (!enemy.hitDone) {
       for (const h of aliveHeroes) {
-        if (Math.abs(h.x - enemy.x) < 28 && Math.abs(h.y - enemy.y) < HIT_DEPTH_TOLERANCE) {
-          cb.damageHero(h, 16, enemy.facing * 4.5, true);
+        if (Math.abs(h.x - enemy.x) < 38 && Math.abs(h.y - enemy.y) < HIT_DEPTH_TOLERANCE) {
+          cb.damageHero(h, 16, enemy.facing * 5.6, true);
           enemy.hitDone = true;
         }
       }
@@ -310,7 +283,7 @@ export function updateEnemy(
       enemy.aiCooldown = 48;
       enemy.vx = 0;
     }
-    clampEnemyBounds(enemy, cameraMinX + 10, cameraMaxX - 10);
+    clampEnemyBounds(enemy, cameraMinX + 14, cameraMaxX - 14);
     return;
   }
 
@@ -318,61 +291,66 @@ export function updateEnemy(
     enemy.stateFrame++;
     if (enemy.stateFrame === 6 && !enemy.hitDone) {
       enemy.hitDone = true;
-      if (enemy.kind === 'aggressive_barista' && Math.abs(dx) > 46) {
-        // Throws scalding oat-milk latte splash!
+      if (enemy.kind === 'aggressive_barista' && Math.abs(dx) > 64) {
+        const sx = enemy.x + enemy.facing * 20;
         cb.spawnProjectile({
           id: nextUid('latte'),
           kind: 'latte_splash',
           owner: 'enemy',
           ownerId: enemy.id,
-          x: enemy.x + enemy.facing * 14,
+          x: sx,
           y: enemy.y,
-          z: 22,
-          vx: enemy.facing * 4.6,
+          z: 48,
+          prevX: sx,
+          prevY: enemy.y,
+          prevZ: 48,
+          vx: enemy.facing * 6.0,
           vy: 0,
           vz: 0,
-          radius: 9,
+          radius: 12,
           damage: 10,
           piercing: false,
           breaksShield: false,
           knockdown: false,
-          life: 62,
-          maxLife: 62,
+          life: 64,
+          maxLife: 64,
           hitIds: new Set(),
         });
         cb.playSound('blaster');
-      } else if (enemy.kind === 'hipster_ninja' && Math.abs(dx) > 54) {
-        // Throws ninja kunai
+      } else if (enemy.kind === 'hipster_ninja' && Math.abs(dx) > 76) {
+        const sx = enemy.x + enemy.facing * 20;
         cb.spawnProjectile({
           id: nextUid('kunai'),
           kind: 'ninja_kunai',
           owner: 'enemy',
           ownerId: enemy.id,
-          x: enemy.x + enemy.facing * 14,
+          x: sx,
           y: enemy.y,
-          z: 24,
-          vx: enemy.facing * 5.8,
+          z: 52,
+          prevX: sx,
+          prevY: enemy.y,
+          prevZ: 52,
+          vx: enemy.facing * 7.6,
           vy: 0,
           vz: 0,
-          radius: 8,
+          radius: 11,
           damage: 8,
           piercing: false,
           breaksShield: false,
           knockdown: false,
-          life: 55,
-          maxLife: 55,
+          life: 58,
+          maxLife: 58,
           hitIds: new Set(),
         });
         cb.playSound('blaster');
       } else {
-        // Melee strike
         for (const h of aliveHeroes) {
-          const hitX = enemy.x + enemy.facing * 20;
-          if (Math.abs(h.x - hitX) < 24 && Math.abs(h.y - enemy.y) < HIT_DEPTH_TOLERANCE) {
+          const hitX = enemy.x + enemy.facing * 28;
+          if (Math.abs(h.x - hitX) < 34 && Math.abs(h.y - enemy.y) < HIT_DEPTH_TOLERANCE) {
             cb.damageHero(
               h,
               enemy.kind === 'unicycle_bruiser' ? 14 : 9,
-              enemy.facing * 2.8,
+              enemy.facing * 3.8,
               enemy.kind === 'unicycle_bruiser'
             );
           }
@@ -386,32 +364,25 @@ export function updateEnemy(
     return;
   }
 
-  // Approach movement
   enemy.facing = dx >= 0 ? 1 : -1;
   const speed =
     enemy.kind === 'hipster_ninja'
-      ? 1.95
+      ? 2.55
       : enemy.kind === 'unicycle_bruiser' && enemy.mounted
-        ? 1.75
-        : 1.35;
+        ? 2.3
+        : 1.8;
 
-  const stopDist = enemy.kind === 'aggressive_barista' ? 42 : 30;
-  if (Math.abs(dx) > stopDist) {
-    enemy.x += Math.sign(dx) * speed;
-  }
-  if (Math.abs(dy) > 8) {
-    enemy.y += Math.sign(dy) * (speed * 0.65);
-  }
+  const stopDist = enemy.kind === 'aggressive_barista' ? 58 : 44;
+  if (Math.abs(dx) > stopDist) enemy.x += Math.sign(dx) * speed;
+  if (Math.abs(dy) > 10) enemy.y += Math.sign(dy) * (speed * 0.65);
 
-  // Decide to attack
-  if (enemy.aiCooldown === 0 && Math.abs(dy) < 16) {
-    const canMelee = Math.abs(dx) < 42;
+  if (enemy.aiCooldown === 0 && Math.abs(dy) < 22) {
+    const canMelee = Math.abs(dx) < 58;
     const canRanged =
       (enemy.kind === 'aggressive_barista' || enemy.kind === 'hipster_ninja') &&
-      Math.abs(dx) < 175 &&
-      Math.abs(dx) > 65;
-    const canCharge =
-      enemy.kind === 'unicycle_bruiser' && enemy.mounted && Math.abs(dx) < 190;
+      Math.abs(dx) < 235 &&
+      Math.abs(dx) > 86;
+    const canCharge = enemy.kind === 'unicycle_bruiser' && enemy.mounted && Math.abs(dx) < 250;
 
     if (canMelee || canRanged || canCharge) {
       enemy.state = 'windup';
@@ -420,7 +391,7 @@ export function updateEnemy(
     }
   }
 
-  clampEnemyBounds(enemy, cameraMinX - 50, cameraMaxX + 50);
+  clampEnemyBounds(enemy, cameraMinX - 64, cameraMaxX + 64);
 }
 
 function updateSubZeroBoss(
@@ -443,31 +414,33 @@ function updateSubZeroBoss(
       boss.hitDone = false;
 
       if (pattern === 0) {
-        // Pattern 1: Cryo Wheelie Charge across the lane!
         boss.state = 'charge';
         boss.stateFrame = 0;
         boss.stateDuration = 42;
-        boss.vx = boss.facing * (6.2 * speedMult);
-        cb.spawnText(boss.x, boss.y, 52, 'CRYO WHEELIE!', '#4de8ff', 1.0);
+        boss.vx = boss.facing * (8.2 * speedMult);
+        cb.spawnText(boss.x, boss.y, 108, 'CRYO WHEELIE!', '#4de8ff', 1.05);
       } else if (pattern === 1) {
-        // Pattern 2: Triple Cryo-Shard Volley!
         boss.state = 'attack';
         boss.stateFrame = 0;
         boss.stateDuration = 28;
-        cb.spawnText(boss.x, boss.y, 52, 'SUB-ZERO SHARDS!', '#9ef7ff', 1.0);
+        cb.spawnText(boss.x, boss.y, 108, 'SUB-ZERO SHARDS!', '#9ef7ff', 1.05);
         [-1, 0, 1].forEach((spread) => {
+          const sx = boss.x + boss.facing * 30;
           cb.spawnProjectile({
             id: nextUid('cryo'),
             kind: 'cryo_shard',
             owner: 'enemy',
             ownerId: boss.id,
-            x: boss.x + boss.facing * 20,
+            x: sx,
             y: boss.y,
-            z: 24,
-            vx: boss.facing * (5.8 * speedMult),
-            vy: spread * 1.15,
+            z: 52,
+            prevX: sx,
+            prevY: boss.y,
+            prevZ: 52,
+            vx: boss.facing * (7.8 * speedMult),
+            vy: spread * 1.5,
             vz: 0,
-            radius: 10,
+            radius: 14,
             damage: 12,
             piercing: false,
             breaksShield: false,
@@ -479,16 +452,15 @@ function updateSubZeroBoss(
         });
         cb.playSound('blaster');
       } else {
-        // Pattern 3: Frost Nova Chain-Spin AoE!
         boss.state = 'special';
         boss.stateFrame = 0;
         boss.stateDuration = 34;
         cb.playSound('riff');
-        cb.spawnText(boss.x, boss.y, 54, 'FROST NOVA!', '#ff4d94', 1.1);
-        cb.spawnParticles(boss.x, boss.y, 20, '#4de8ff', 22, 4.4, true);
+        cb.spawnText(boss.x, boss.y, 112, 'FROST NOVA!', '#ff4d94', 1.15);
+        cb.spawnParticles(boss.x, boss.y, 44, '#4de8ff', 26, 5.4, true, 'frost');
         for (const h of heroes) {
-          if (Math.abs(h.x - boss.x) < 76 && Math.abs(h.y - boss.y) < 34) {
-            cb.damageHero(h, 15, Math.sign(h.x - boss.x || 1) * 4.5, true);
+          if (Math.abs(h.x - boss.x) < 104 && Math.abs(h.y - boss.y) < 46) {
+            cb.damageHero(h, 15, Math.sign(h.x - boss.x || 1) * 5.8, true);
           }
         }
       }
@@ -500,22 +472,22 @@ function updateSubZeroBoss(
     boss.stateFrame++;
     boss.x += boss.vx;
     if (boss.stateFrame % 4 === 0) {
-      cb.spawnParticles(boss.x - boss.facing * 14, boss.y, 4, '#6cf0ff', 2, 1.5, true);
+      cb.spawnParticles(boss.x - boss.facing * 24, boss.y, 8, '#6cf0ff', 3, 2.2, true, 'frost');
     }
     if (!boss.hitDone) {
       for (const h of heroes) {
-        if (Math.abs(h.x - boss.x) < 32 && Math.abs(h.y - boss.y) < HIT_DEPTH_TOLERANCE + 2) {
-          cb.damageHero(h, 17, boss.facing * 5.2, true);
+        if (Math.abs(h.x - boss.x) < 46 && Math.abs(h.y - boss.y) < HIT_DEPTH_TOLERANCE + 4) {
+          cb.damageHero(h, 17, boss.facing * 6.6, true);
           boss.hitDone = true;
         }
       }
     }
-    if (boss.stateFrame >= boss.stateDuration || boss.x < cameraMinX + 20 || boss.x > cameraMaxX - 20) {
+    if (boss.stateFrame >= boss.stateDuration || boss.x < cameraMinX + 26 || boss.x > cameraMaxX - 26) {
       boss.state = 'approach';
       boss.vx = 0;
       boss.aiCooldown = boss.phase === 2 ? 32 : 48;
     }
-    clampEnemyBounds(boss, cameraMinX + 18, cameraMaxX - 18);
+    clampEnemyBounds(boss, cameraMinX + 24, cameraMaxX - 24);
     return;
   }
 
@@ -528,25 +500,19 @@ function updateSubZeroBoss(
     return;
   }
 
-  // Boss approach & stalk
   boss.facing = dx >= 0 ? 1 : -1;
-  const moveSpd = 1.9 * speedMult;
-  if (Math.abs(dx) > 95) {
-    boss.x += Math.sign(dx) * moveSpd;
-  } else if (Math.abs(dx) < 55) {
-    boss.x -= Math.sign(dx || 1) * (moveSpd * 0.7);
-  }
-  if (Math.abs(dy) > 8) {
-    boss.y += Math.sign(dy) * (moveSpd * 0.85);
-  }
+  const moveSpd = 2.5 * speedMult;
+  if (Math.abs(dx) > 128) boss.x += Math.sign(dx) * moveSpd;
+  else if (Math.abs(dx) < 76) boss.x -= Math.sign(dx || 1) * (moveSpd * 0.7);
+  if (Math.abs(dy) > 10) boss.y += Math.sign(dy) * (moveSpd * 0.85);
 
-  if (boss.aiCooldown === 0 && Math.abs(dy) < 22) {
+  if (boss.aiCooldown === 0 && Math.abs(dy) < 28) {
     boss.state = 'windup';
     boss.stateFrame = 0;
     boss.stateDuration = boss.phase === 2 ? 18 : 26;
   }
 
-  clampEnemyBounds(boss, cameraMinX + 18, cameraMaxX - 18);
+  clampEnemyBounds(boss, cameraMinX + 24, cameraMaxX - 24);
 }
 
 function clampEnemyBounds(enemy: EnemyEntity, minX: number, maxX: number): void {

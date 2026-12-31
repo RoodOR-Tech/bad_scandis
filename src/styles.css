@@ -35,12 +35,12 @@ body {
   top: 0;
   left: 0;
   right: 0;
-  height: 34px;
+  height: calc(32px + env(safe-area-inset-top, 0px));
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 12px;
-  background: rgba(8, 11, 20, 0.85);
+  padding: env(safe-area-inset-top, 0px) calc(12px + env(safe-area-inset-right, 0px)) 0 calc(12px + env(safe-area-inset-left, 0px));
+  background: rgba(8, 11, 20, 0.88);
   border-bottom: 1px solid rgba(92, 225, 230, 0.25);
   z-index: 20;
   backdrop-filter: blur(6px);
@@ -85,9 +85,15 @@ body {
 
 #stage-shell {
   position: relative;
-  margin-top: 34px;
-  width: min(100vw, calc((100vh - 34px) * 16 / 9));
-  height: min(calc(100vh - 34px), calc(100vw * 9 / 16));
+  margin-top: calc(32px + env(safe-area-inset-top, 0px));
+  width: min(
+    calc(100vw - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)),
+    calc((100vh - 32px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)) * 16 / 9)
+  );
+  height: min(
+    calc(100vh - 32px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)),
+    calc((100vw - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)) * 9 / 16)
+  );
   box-shadow:
     0 0 0 2px rgba(92, 225, 230, 0.35),
     0 20px 60px rgba(0, 0, 0, 0.8),

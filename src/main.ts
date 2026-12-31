@@ -79,22 +79,22 @@ function bootstrap(): void {
     rotateHint.classList.add('mobile-portrait');
   }
 
-  // Direct mouse/touch menu click support (480x270 logical coordinates)
+  // Direct mouse/touch menu click support (640x360 logical coordinates)
   canvas.addEventListener('pointerdown', (e) => {
     const rect = canvas.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return;
-    const lx = ((e.clientX - rect.left) / rect.width) * 480;
-    const ly = ((e.clientY - rect.top) / rect.height) * 270;
+    const lx = ((e.clientX - rect.left) / rect.width) * 640;
+    const ly = ((e.clientY - rect.top) / rect.height) * 360;
     game.handleCanvasPointer(lx, ly);
   });
 
   // Expose debug handle for playtesting / custom sprite-sheet hot-swapping
   (window as unknown as { __BAD_SCANDIS__: BadScandisGame }).__BAD_SCANDIS__ = game;
 
-  // Start locked 60 Hz fixed-timestep loop!
+  // Start locked 60 Hz fixed-timestep loop with interpolated 60-120 Hz rendering!
   const loop = new FixedLoop(
     () => game.fixedUpdate(),
-    () => game.render()
+    (alpha) => game.render(alpha)
   );
   loop.start();
 }

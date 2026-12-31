@@ -20,6 +20,7 @@ function emptyInput(): InputState {
     confirmPressed: false,
     backPressed: false,
     doubleTapDir: 0,
+    doubleTapVert: 0,
   };
 }
 
@@ -51,6 +52,9 @@ export class InputManager {
   private lastTapDir: [-1 | 0 | 1, -1 | 0 | 1] = [0, 0];
   private lastTapTimer: [number, number] = [0, 0];
   private prevHorizDir: [-1 | 0 | 1, -1 | 0 | 1] = [0, 0];
+  private lastVertDir: [-1 | 0 | 1, -1 | 0 | 1] = [0, 0];
+  private lastVertTimer: [number, number] = [0, 0];
+  private prevVertDir: [-1 | 0 | 1, -1 | 0 | 1] = [0, 0];
 
   private p1: InputState = emptyInput();
   private p2: InputState = emptyInput();
@@ -250,6 +254,24 @@ export class InputManager {
     return triggered;
   }
 
+  private updateDoubleTapVert(slot: 0 | 1, moveY: number): -1 | 0 | 1 {
+    if (this.lastVertTimer[slot] > 0) this.lastVertTimer[slot]--;
+    const curDir: -1 | 0 | 1 = moveY > 0.5 ? 1 : moveY < -0.5 ? -1 : 0;
+    let triggered: -1 | 0 | 1 = 0;
+
+    if (curDir !== 0 && this.prevVertDir[slot] === 0) {
+      if (this.lastVertDir[slot] === curDir && this.lastVertTimer[slot] > 0) {
+        triggered = curDir;
+        this.lastVertTimer[slot] = 0;
+      } else {
+        this.lastVertDir[slot] = curDir;
+        this.lastVertTimer[slot] = 14;
+      }
+    }
+    this.prevVertDir[slot] = curDir;
+    return triggered;
+  }
+
   /**
    * Poll once per 60 Hz simulation step.
    */
@@ -355,6 +377,7 @@ export class InputManager {
         !!gp0.pressed[9],
       backPressed: this.keyPressed('Escape') || this.keyPressed('Backspace') || !!gp0.pressed[1],
       doubleTapDir: this.updateDoubleTap(0, p1x),
+      doubleTapVert: this.updateDoubleTapVert(0, p1y),
     };
 
     // Player 2 (Arrows + Numpad / punctuation or Gamepad #2)
@@ -418,6 +441,7 @@ export class InputManager {
       confirmPressed: !!gp1.pressed[9] || this.keyPressed('Numpad1'),
       backPressed: !!gp1.pressed[1],
       doubleTapDir: this.updateDoubleTap(1, p2x),
+      doubleTapVert: this.updateDoubleTapVert(1, p2y),
     };
 
     // Consume latched key presses for this 60 Hz frame

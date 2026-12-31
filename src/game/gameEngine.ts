@@ -11,18 +11,17 @@ import {
   STAGE_1_WIDTH,
 } from '../engine/constants';
 import { InputManager } from '../engine/input';
+import { VfxPools } from '../engine/pools';
 import {
   ArenaLock,
   DestructibleProp,
   EBikeJoustState,
   EnemyEntity,
-  EnemyKind,
-  FloatingText,
   GamePhase,
   HeroEntity,
   HeroId,
   LightSource,
-  Particle,
+  ParticleKind,
   PickupItem,
   PickupKind,
   PlayMode,
@@ -35,6 +34,7 @@ import { PortlandRenderer } from '../render/portlandRenderer';
 import { SpriteSheetRegistry } from '../render/spriteRegistry';
 import {
   createEBikeJoustState,
+  renderEBikeHud,
   renderEBikeJoust,
   updateEBikeJoust,
 } from './ebikeJoust';
@@ -50,6 +50,7 @@ import { createStage1Locks, createStage1Props } from './stage1Data';
 
 export class BadScandisGame {
   public readonly sprites = new SpriteSheetRegistry();
+  public readonly vfx = new VfxPools();
   private readonly portland = new PortlandRenderer();
   private readonly actors = new ActorRenderer(this.sprites);
   private readonly hud = new HudRenderer();
@@ -58,15 +59,14 @@ export class BadScandisGame {
   public paused = false;
   public tick = 0;
 
-  // Menu selections
   private titleIndex = 0;
   private selectedHero: HeroId = 'odin';
   private playMode: PlayMode = '1p_duo';
   private menuNavCooldown = 0;
 
-  // Stage 1 world state
   private cameraX = 0;
-  private hitStopFrames = 0;
+  private prevCameraX = 0;
+  private globalHitStopFrames = 0;
   private shakeFrames = 0;
   private shakeIntensity = 0;
 
@@ -76,14 +76,13 @@ export class BadScandisGame {
   public props: DestructibleProp[] = [];
   public pickups: PickupItem[] = [];
   public scooters: ScooterHazard[] = [];
-  public particles: Particle[] = [];
-  public texts: FloatingText[] = [];
   private locks: ArenaLock[] = [];
 
   private bannerText = '';
   private bannerTimer = 0;
   private scooterTimer = 320;
   private stageClearDelay = 0;
+  private goArrowWasShown = false;
 
   private ebikeState: EBikeJoustState | null = null;
   private totalStageScore = 0;
@@ -98,40 +97,41 @@ export class BadScandisGame {
     this.phase = 'stage1';
     this.paused = false;
     this.cameraX = 0;
-    this.hitStopFrames = 0;
+    this.prevCameraX = 0;
+    this.globalHitStopFrames = 0;
     this.shakeFrames = 0;
     this.enemies = [];
     this.projectiles = [];
     this.pickups = [];
     this.scooters = [];
-    this.particles = [];
-    this.texts = [];
+    this.vfx.clear();
     this.locks = createStage1Locks();
     this.props = createStage1Props();
     this.scooterTimer = 260;
     this.stageClearDelay = 0;
     this.totalStageScore = 0;
+    this.goArrowWasShown = false;
 
     const p2Hero: HeroId = this.selectedHero === 'odin' ? 'ant' : 'odin';
     this.input.setTwoPlayerKeyboard(this.playMode === '2p_local');
 
     if (this.playMode === '1p_solo') {
-      this.heroes = [createHero(0, this.selectedHero, false, 110, 206)];
+      this.heroes = [createHero(0, this.selectedHero, false, 150, 274)];
     } else if (this.playMode === '1p_duo') {
       this.heroes = [
-        createHero(0, this.selectedHero, false, 115, 194),
-        createHero(1, p2Hero, true, 78, 224),
+        createHero(0, this.selectedHero, false, 162, 256),
+        createHero(1, p2Hero, true, 108, 298),
       ];
     } else {
       this.heroes = [
-        createHero(0, this.selectedHero, false, 115, 194),
-        createHero(1, p2Hero, false, 78, 224),
+        createHero(0, this.selectedHero, false, 162, 256),
+        createHero(1, p2Hero, false, 108, 298),
       ];
     }
 
-    // Immediate opening street encounter so action starts within 2 seconds!
-    this.enemies.push(createEnemy('hipster_ninja', 360, 190));
-    this.enemies.push(createEnemy('hipster_ninja', 425, 222));
+    // Immediate opening Burnside encounter!
+    this.enemies.push(createEnemy('hipster_ninja', 470, 252));
+    this.enemies.push(createEnemy('hipster_ninja', 560, 296));
 
     this.bannerText = 'STAGE 1: PORTLAND — RAIN, COFFEE & CHAOS';
     this.bannerTimer = 170;
@@ -142,8 +142,7 @@ export class BadScandisGame {
     this.phase = 'ebike_joust';
     this.paused = false;
     this.projectiles = [];
-    this.particles = [];
-    this.texts = [];
+    this.vfx.clear();
     this.ebikeState = createEBikeJoustState();
     this.sound.playTheme('ebike');
   }
@@ -151,12 +150,12 @@ export class BadScandisGame {
   public handleCanvasPointer(lx: number, ly: number): void {
     this.sound.unlock();
     if (this.phase === 'title') {
-      if (ly >= 160 && ly < 188) {
+      if (ly >= 210 && ly < 248) {
         this.titleIndex = 0;
         this.sound.playMenuBlip(true);
         this.phase = 'select';
         this.menuNavCooldown = 10;
-      } else if (ly >= 188 && ly <= 216) {
+      } else if (ly >= 248 && ly <= 286) {
         this.titleIndex = 1;
         this.sound.playMenuBlip(true);
         this.startEBikeJoust();
@@ -165,33 +164,30 @@ export class BadScandisGame {
     }
 
     if (this.phase === 'select') {
-      // Hero cards (y: 42..176)
-      if (ly >= 42 && ly <= 176) {
-        if (lx >= 24 && lx <= 232) {
+      if (ly >= 46 && ly <= 240) {
+        if (lx >= 24 && lx <= 308) {
           this.selectedHero = 'odin';
           this.sound.playMenuBlip(false);
-        } else if (lx >= 248 && lx <= 456) {
+        } else if (lx >= 332 && lx <= 616) {
           this.selectedHero = 'ant';
           this.sound.playMenuBlip(false);
         }
         return;
       }
-      // Co-op mode buttons (y: 200..226)
-      if (ly >= 198 && ly <= 228) {
-        if (lx >= 46 && lx <= 168) {
+      if (ly >= 266 && ly <= 304) {
+        if (lx >= 66 && lx <= 222) {
           this.playMode = '1p_duo';
           this.sound.playMenuBlip(false);
-        } else if (lx >= 180 && lx <= 302) {
+        } else if (lx >= 242 && lx <= 398) {
           this.playMode = '1p_solo';
           this.sound.playMenuBlip(false);
-        } else if (lx >= 314 && lx <= 436) {
+        } else if (lx >= 418 && lx <= 574) {
           this.playMode = '2p_local';
           this.sound.playMenuBlip(false);
         }
         return;
       }
-      // Bottom Start prompt
-      if (ly > 232) {
+      if (ly > 312) {
         this.sound.playMenuBlip(true);
         this.startStage1();
       }
@@ -213,10 +209,7 @@ export class BadScandisGame {
     const p1 = this.input.getInput(0);
     const p2 = this.input.getInput(1);
 
-    // Unlock Web Audio on first user input
-    if (this.input.anyKeyOrPress()) {
-      this.sound.unlock();
-    }
+    if (this.input.anyKeyOrPress()) this.sound.unlock();
 
     if (this.phase === 'title') {
       this.sound.playTheme('title');
@@ -271,7 +264,6 @@ export class BadScandisGame {
       return;
     }
 
-    // Pause toggle during active gameplay
     if (p1.pausePressed || p2.pausePressed) {
       this.paused = !this.paused;
       this.sound.playMenuBlip(false);
@@ -285,17 +277,16 @@ export class BadScandisGame {
       return;
     }
 
-    // Intentional Arcade Hit-Stop freeze frames!
-    if (this.hitStopFrames > 0) {
-      this.hitStopFrames--;
+    if (this.shakeFrames > 0) this.shakeFrames--;
+
+    // Global freeze only on big cinematic beats (Overdrive, Suplex Slam, Boss KO)
+    if (this.globalHitStopFrames > 0) {
+      this.globalHitStopFrames--;
       return;
-    }
-    if (this.shakeFrames > 0) {
-      this.shakeFrames--;
     }
 
     if (this.phase === 'ebike_joust' && this.ebikeState) {
-      this.updateParticlesAndTexts();
+      this.vfx.update();
       const result = updateEBikeJoust(
         this.ebikeState,
         p1,
@@ -304,10 +295,10 @@ export class BadScandisGame {
         {
           spawnProjectile: (pr) => this.projectiles.push(pr),
           spawnParticles: (x, y, z, col, count, spd, glow) =>
-            this.spawnParticles(x, y, z, col, count, spd, glow),
+            this.vfx.spawnParticles(x, y, z, col, count, spd, glow),
           spawnText: (x, y, z, text, col, scale) =>
-            this.spawnText(x, y, z, text, col, scale),
-          triggerHitStop: (f, s) => this.triggerHitStop(f, s),
+            this.vfx.spawnText(x, y, z, text, col, scale),
+          triggerHitStop: (f, s) => this.triggerGlobalHitStop(f, s),
           playSound: (s) => this.playMappedSfx(s),
         }
       );
@@ -324,17 +315,28 @@ export class BadScandisGame {
       return;
     }
 
-    // --- STAGE 1: PORTLAND FIXED 60 HZ SIMULATION ---
     this.updateStage1(p1, p2);
   }
 
-  private updateStage1(p1: ReturnType<InputManager['getInput']>, p2: ReturnType<InputManager['getInput']>): void {
+  private updateStage1(
+    p1: ReturnType<InputManager['getInput']>,
+    p2: ReturnType<InputManager['getInput']>
+  ): void {
+    this.prevCameraX = this.cameraX;
     if (this.bannerTimer > 0) this.bannerTimer--;
 
-    const activeLock = this.locks.find((l) => l.active && !l.cleared);
+    // Spawn continuous raindrop splash rings on wet asphalt (zero-GC pool!)
+    for (let s = 0; s < 3; s++) {
+      this.vfx.spawnSplash(
+        this.cameraX + Math.random() * SCREEN_W,
+        LANE_MIN_Y + 6 + Math.random() * (LANE_MAX_Y - LANE_MIN_Y - 6),
+        3.5 + Math.random() * 2.5
+      );
+    }
 
-    // Trigger next arena lock as players advance
+    const activeLock = this.locks.find((l) => l.active && !l.cleared);
     const leadX = Math.max(...this.heroes.filter((h) => h.action !== 'ko').map((h) => h.x), 0);
+
     if (!activeLock) {
       for (const lock of this.locks) {
         if (!lock.cleared && leadX >= lock.triggerX) {
@@ -342,38 +344,35 @@ export class BadScandisGame {
           this.bannerText = lock.bannerText;
           this.bannerTimer = 150;
           this.spawnLockWave(lock);
-          if (lock.id === 'lock_boss') {
-            this.sound.playTheme('boss');
-          }
+          if (lock.id === 'lock_boss') this.sound.playTheme('boss');
           break;
         }
       }
     }
 
-    // Smooth camera belt-scroll tracking
     const targetCamX = activeLock
       ? activeLock.cameraX
-      : Math.max(this.cameraX, Math.min(STAGE_1_WIDTH - SCREEN_W, leadX - 180));
+      : Math.max(this.cameraX, Math.min(STAGE_1_WIDTH - SCREEN_W, leadX - 240));
     this.cameraX += (targetCamX - this.cameraX) * 0.14;
     if (Math.abs(targetCamX - this.cameraX) < 0.5) this.cameraX = targetCamX;
 
-    const camMinX = this.cameraX + 16;
-    const camMaxX = this.cameraX + SCREEN_W - 16;
+    const camMinX = this.cameraX + 24;
+    const camMaxX = this.cameraX + SCREEN_W - 24;
 
     const combatCb: CombatCallbacks = {
       spawnProjectile: (pr) => this.projectiles.push(pr),
-      spawnParticles: (x, y, z, col, count, spd, glow) =>
-        this.spawnParticles(x, y, z, col, count, spd, glow),
-      spawnText: (x, y, z, text, col, scale) =>
-        this.spawnText(x, y, z, text, col, scale),
+      spawnParticles: (x, y, z, col, count, spd, glow, kind) =>
+        this.vfx.spawnParticles(x, y, z, col, count, spd, glow, kind),
+      spawnShellCasing: (x, y, z, f) => this.vfx.spawnShellCasing(x, y, z, f),
+      spawnDecal: (k, x, y, r) => this.vfx.spawnDecal(k, x, y, r),
+      spawnText: (x, y, z, text, col, scale) => this.vfx.spawnText(x, y, z, text, col, scale),
       damageEnemy: (e, h, dmg, kbx, lz, brk, frz) =>
         this.damageEnemy(e, h, dmg, kbx, lz, brk, frz),
       damageProp: (pr, h, dmg) => this.damageProp(pr, h, dmg),
-      triggerHitStop: (f, s) => this.triggerHitStop(f, s),
+      triggerGlobalHitStop: (f, s) => this.triggerGlobalHitStop(f, s),
       playSound: (s) => this.playMappedSfx(s),
     };
 
-    // Update Heroes
     for (const hero of this.heroes) {
       const heroInput = hero.isAI
         ? computeAIHeroInput(
@@ -388,17 +387,15 @@ export class BadScandisGame {
       updateHero(hero, heroInput, this.enemies, this.props, this.cameraX, camMinX, camMaxX, combatCb);
     }
 
-    // Update Enemies
     for (let i = this.enemies.length - 1; i >= 0; i--) {
       const enemy = this.enemies[i];
       updateEnemy(enemy, this.heroes, this.cameraX, this.cameraX + SCREEN_W, {
         damageHero: (h, dmg, kbx, kd) => this.damageHero(h, dmg, kbx, kd),
         spawnProjectile: (pr) => this.projectiles.push(pr),
         spawnEnemy: (kind, x, y) => this.enemies.push(createEnemy(kind, x, y)),
-        spawnParticles: (x, y, z, col, count, spd, glow) =>
-          this.spawnParticles(x, y, z, col, count, spd, glow),
-        spawnText: (x, y, z, text, col, scale) =>
-          this.spawnText(x, y, z, text, col, scale),
+        spawnParticles: (x, y, z, col, count, spd, glow, kind) =>
+          this.vfx.spawnParticles(x, y, z, col, count, spd, glow, kind),
+        spawnText: (x, y, z, text, col, scale) => this.vfx.spawnText(x, y, z, text, col, scale),
         playSound: (s) => this.playMappedSfx(s),
       });
 
@@ -407,7 +404,6 @@ export class BadScandisGame {
       }
     }
 
-    // Advance arena lock waves or clear lock
     if (activeLock) {
       const livingEnemies = this.enemies.filter((e) => e.state !== 'dead');
       if (livingEnemies.length === 0) {
@@ -418,7 +414,6 @@ export class BadScandisGame {
           activeLock.cleared = true;
           activeLock.active = false;
           if (activeLock.id === 'lock_boss') {
-            // Boss defeated! Transition to playable E-Bike Joust!
             this.stageClearDelay = 120;
             this.bannerText = 'SUB-ZERO CYCLIST DEFEATED! TO THE E-BIKE!';
             this.bannerTimer = 120;
@@ -426,10 +421,21 @@ export class BadScandisGame {
           } else {
             this.bannerText = 'AREA CLEAR — PUSH FORWARD!';
             this.bannerTimer = 85;
+            this.sound.playGoChime();
           }
         }
       }
     }
+
+    // Play arcade GO! chime on first clear after opening street brawl
+    const showGoNow =
+      !activeLock &&
+      this.enemies.filter((e) => e.state !== 'dead').length === 0 &&
+      this.stageClearDelay === 0;
+    if (showGoNow && !this.goArrowWasShown) {
+      this.sound.playGoChime();
+    }
+    this.goArrowWasShown = showGoNow;
 
     if (this.stageClearDelay > 0) {
       this.stageClearDelay--;
@@ -439,22 +445,14 @@ export class BadScandisGame {
       }
     }
 
-    // Update Projectiles (including Boomerang Mjölnir Keg & Exploding Bifröst Decoy!)
     this.updateStageProjectiles();
-
-    // Update Props & Pickups
     for (const prop of this.props) {
       if (prop.flashFrames > 0) prop.flashFrames--;
     }
     this.updatePickups();
-
-    // Update Rogue Lime Scooters in Zones 2 & 3!
     this.updateScooters();
+    this.vfx.update(() => this.sound.playShellClink());
 
-    // Update Particles & Floating Damage/Callout Text
-    this.updateParticlesAndTexts();
-
-    // Check Game Over (all heroes out of lives)
     if (this.heroes.every((h) => h.action === 'ko')) {
       this.phase = 'game_over';
       this.menuNavCooldown = 30;
@@ -473,40 +471,41 @@ export class BadScandisGame {
   private updateStageProjectiles(): void {
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       const p = this.projectiles[i];
+      p.prevX = p.x;
+      p.prevY = p.y;
+      p.prevZ = p.z;
       p.life--;
 
-      // Ant's Mjölnir Keg-Return: reverses at halfway point and resets hitIds to hit TWICE!
       if (p.kind === 'mjolnir_keg') {
         p.spinAngle = (p.spinAngle ?? 0) + 0.42;
         if (!p.returning && p.life <= Math.floor(p.maxLife * 0.5)) {
           p.returning = true;
           p.vx = -p.vx * 1.1;
-          p.hitIds.clear(); // Hits enemies a SECOND time on the return!
+          p.hitIds.clear();
           p.knockdown = true;
         }
         if (p.returning) {
           const owner = this.heroes.find((h) => h.id === p.ownerId);
           if (owner) {
-            p.y += Math.sign(owner.y - p.y) * 1.4;
-            if (Math.abs(owner.x - p.x) < 18 && Math.abs(owner.y - p.y) < 18) {
-              p.life = 0; // Caught cleanly by Ant!
+            p.y += Math.sign(owner.y - p.y) * 1.8;
+            if (Math.abs(owner.x - p.x) < 24 && Math.abs(owner.y - p.y) < 22) {
+              p.life = 0;
             }
           }
         }
       }
 
-      // Odin's Bifröst Warp Decoy explodes when life reaches 1!
       if (p.kind === 'bifrost_decoy') {
         if (p.life === 1) {
           this.playMappedSfx('suplex');
-          this.triggerHitStop(4, 5);
-          this.spawnParticles(p.x, p.y, 18, '#ff4d6d', 14, 4.0, true);
-          this.spawnParticles(p.x, p.y, 18, '#ffe066', 14, 4.0, true);
+          this.triggerGlobalHitStop(4, 5);
+          this.vfx.spawnParticles(p.x, p.y, 40, '#ff4d6d', 16, 4.8, true, 'prism');
+          this.vfx.spawnParticles(p.x, p.y, 40, '#ffe066', 16, 4.8, true, 'prism');
           const owner = this.heroes.find((h) => h.id === p.ownerId) ?? this.heroes[0];
           for (const e of this.enemies) {
             if (e.state === 'dead') continue;
-            if (Math.abs(e.x - p.x) < 62 && Math.abs(e.y - p.y) < 34) {
-              this.damageEnemy(e, owner, p.damage, Math.sign(e.x - p.x || 1) * 4.5, 4.8, true);
+            if (Math.abs(e.x - p.x) < 88 && Math.abs(e.y - p.y) < 44) {
+              this.damageEnemy(e, owner, p.damage, Math.sign(e.x - p.x || 1) * 5.6, 6.0, true);
             }
           }
         }
@@ -523,7 +522,7 @@ export class BadScandisGame {
         for (const e of this.enemies) {
           if (e.state === 'dead' || e.state === 'grabbed' || p.hitIds.has(e.id)) continue;
           if (
-            Math.abs(e.x - p.x) < p.radius + (e.isBoss ? 18 : 11) &&
+            Math.abs(e.x - p.x) < p.radius + (e.isBoss ? 26 : 16) &&
             Math.abs(e.y - p.y) < HIT_DEPTH_TOLERANCE
           ) {
             p.hitIds.add(e.id);
@@ -531,8 +530,8 @@ export class BadScandisGame {
               e,
               owner,
               p.damage,
-              Math.sign(p.vx || 1) * (p.knockdown ? 4.4 : 2.1),
-              p.knockdown ? 4.4 : 0,
+              Math.sign(p.vx || 1) * (p.knockdown ? 5.6 : 2.8),
+              p.knockdown ? 5.6 : 0,
               p.breaksShield
             );
             if (!p.piercing) {
@@ -542,10 +541,9 @@ export class BadScandisGame {
           }
         }
 
-        // Projectiles can smash crates & kombucha kegs too!
         for (const prop of this.props) {
           if (prop.destroyed || p.hitIds.has(prop.id)) continue;
-          if (Math.abs(prop.x - p.x) < p.radius + 12 && Math.abs(prop.y - p.y) < HIT_DEPTH_TOLERANCE) {
+          if (Math.abs(prop.x - p.x) < p.radius + 18 && Math.abs(prop.y - p.y) < HIT_DEPTH_TOLERANCE) {
             p.hitIds.add(prop.id);
             this.damageProp(prop, owner, p.damage);
             if (!p.piercing) {
@@ -555,22 +553,21 @@ export class BadScandisGame {
           }
         }
       } else {
-        // Enemy projectile hits heroes
         for (const h of this.heroes) {
           if (h.action === 'ko' || h.invulnFrames > 0) continue;
           if (
-            Math.abs(h.x - p.x) < p.radius + 10 &&
+            Math.abs(h.x - p.x) < p.radius + 14 &&
             Math.abs(h.y - p.y) < HIT_DEPTH_TOLERANCE - 2 &&
-            h.z < 26
+            h.z < 38
           ) {
-            this.damageHero(h, p.damage, Math.sign(p.vx || -1) * 2.5, p.knockdown);
+            this.damageHero(h, p.damage, Math.sign(p.vx || -1) * 3.4, p.knockdown);
             p.life = 0;
             break;
           }
         }
       }
 
-      if (p.life <= 0 || p.x < this.cameraX - 60 || p.x > this.cameraX + SCREEN_W + 60) {
+      if (p.life <= 0 || p.x < this.cameraX - 80 || p.x > this.cameraX + SCREEN_W + 80) {
         this.projectiles.splice(i, 1);
       }
     }
@@ -589,27 +586,26 @@ export class BadScandisGame {
         }
       }
 
-      // Check hero collection
       for (const h of this.heroes) {
         if (h.action === 'ko') continue;
-        if (Math.abs(h.x - item.x) < 22 && Math.abs(h.y - item.y) < 18) {
+        if (Math.abs(h.x - item.x) < 28 && Math.abs(h.y - item.y) < 24) {
           this.sound.playPickup();
           if (item.kind === 'tallboy') {
             const heal = Math.round(h.maxHp * 0.25);
             h.hp = Math.min(h.maxHp, h.hp + heal);
-            this.spawnText(item.x, item.y, 26, `TALLBOY +${heal}HP`, '#35d07f', 0.95);
+            this.vfx.spawnText(item.x, item.y, 44, `TALLBOY +${heal}HP`, '#35d07f', 1.0);
           } else if (item.kind === 'crowler') {
             const heal = Math.round(h.maxHp * 0.45);
             h.hp = Math.min(h.maxHp, h.hp + heal);
-            this.spawnText(item.x, item.y, 26, `CROWLER +${heal}HP`, '#5ce1e6', 1.0);
+            this.vfx.spawnText(item.x, item.y, 44, `CROWLER +${heal}HP`, '#5ce1e6', 1.05);
           } else if (item.kind === 'growler') {
             const heal = Math.round(h.maxHp * 0.8);
             h.hp = Math.min(h.maxHp, h.hp + heal);
-            this.spawnText(item.x, item.y, 26, `GROWLER +${heal}HP!`, '#ffe066', 1.1);
+            this.vfx.spawnText(item.x, item.y, 44, `GROWLER +${heal}HP!`, '#ffe066', 1.12);
           } else if (item.kind === 'pink_donut') {
             h.score += 500;
             h.overdrive = Math.min(MAX_OVERDRIVE, h.overdrive + 30);
-            this.spawnText(item.x, item.y, 26, 'PINK DONUT +500 & OVR!', '#ff7eb9', 1.0);
+            this.vfx.spawnText(item.x, item.y, 44, 'PINK DONUT +500 & OVR!', '#ff7eb9', 1.05);
           }
           this.pickups.splice(i, 1);
           break;
@@ -620,18 +616,19 @@ export class BadScandisGame {
   }
 
   private updateScooters(): void {
-    // Rogue Lime Scooters zoom down lanes in Food Cart & Bridge zones!
-    if (this.cameraX > 650 && this.cameraX < 2550) {
+    if (this.cameraX > 850 && this.cameraX < 3400) {
       this.scooterTimer--;
       if (this.scooterTimer <= 0) {
         this.scooterTimer = 260 + Math.floor(Math.random() * 140);
         const fromRight = Math.random() > 0.35;
-        const laneY = LANE_MIN_Y + 14 + Math.random() * (LANE_MAX_Y - LANE_MIN_Y - 26);
+        const laneY = LANE_MIN_Y + 18 + Math.random() * (LANE_MAX_Y - LANE_MIN_Y - 36);
+        const sx = fromRight ? this.cameraX + SCREEN_W + 40 : this.cameraX - 40;
         this.scooters.push({
           id: nextUid('lime'),
-          x: fromRight ? this.cameraX + SCREEN_W + 30 : this.cameraX - 30,
+          x: sx,
+          prevX: sx,
           y: laneY,
-          vx: fromRight ? -6.8 : 6.8,
+          vx: fromRight ? -9.0 : 9.0,
           facing: fromRight ? -1 : 1,
           warningFrames: 55,
           active: true,
@@ -642,31 +639,32 @@ export class BadScandisGame {
 
     for (let i = this.scooters.length - 1; i >= 0; i--) {
       const sc = this.scooters[i];
+      sc.prevX = sc.x;
       if (sc.warningFrames > 0) {
         sc.warningFrames--;
-        sc.x = sc.facing === -1 ? this.cameraX + SCREEN_W + 24 : this.cameraX - 24;
+        sc.x = sc.facing === -1 ? this.cameraX + SCREEN_W + 32 : this.cameraX - 32;
+        sc.prevX = sc.x;
         continue;
       }
       sc.x += sc.vx;
 
-      // Knocks down ANYONE (heroes OR enemies!) in its lane if not jumped over!
       for (const h of this.heroes) {
-        if (h.action === 'ko' || h.invulnFrames > 0 || h.z > 14 || sc.hitIds.has(h.id)) continue;
-        if (Math.abs(h.x - sc.x) < 22 && Math.abs(h.y - sc.y) < 14) {
+        if (h.action === 'ko' || h.invulnFrames > 0 || h.z > 20 || sc.hitIds.has(h.id)) continue;
+        if (Math.abs(h.x - sc.x) < 28 && Math.abs(h.y - sc.y) < 18) {
           sc.hitIds.add(h.id);
-          this.damageHero(h, 12, sc.facing * 4.5, true);
-          this.spawnText(h.x, h.y, 34, 'SCOOTERED!', '#76ff03', 1.0);
+          this.damageHero(h, 12, sc.facing * 5.6, true);
+          this.vfx.spawnText(h.x, h.y, 76, 'SCOOTERED!', '#76ff03', 1.05);
         }
       }
       for (const e of this.enemies) {
-        if (e.state === 'dead' || e.z > 14 || sc.hitIds.has(e.id)) continue;
-        if (Math.abs(e.x - sc.x) < 22 && Math.abs(e.y - sc.y) < 14) {
+        if (e.state === 'dead' || e.z > 20 || sc.hitIds.has(e.id)) continue;
+        if (Math.abs(e.x - sc.x) < 28 && Math.abs(e.y - sc.y) < 18) {
           sc.hitIds.add(e.id);
-          this.damageEnemy(e, this.heroes[0], 18, sc.facing * 5.0, 4.8, true);
+          this.damageEnemy(e, this.heroes[0], 18, sc.facing * 6.4, 6.2, true);
         }
       }
 
-      if (sc.x < this.cameraX - 80 || sc.x > this.cameraX + SCREEN_W + 80) {
+      if (sc.x < this.cameraX - 100 || sc.x > this.cameraX + SCREEN_W + 100) {
         this.scooters.splice(i, 1);
       }
     }
@@ -683,19 +681,21 @@ export class BadScandisGame {
   ): void {
     if (enemy.state === 'dead') return;
 
-    // Barista Espresso Tray Shield check!
     if (enemy.shieldHp > 0) {
       if (breaksShield) {
         enemy.shieldHp = 0;
-        this.spawnText(enemy.x, enemy.y, 44, 'SHIELD SHATTERED!', '#ffe066', 1.05);
-        this.spawnParticles(enemy.x, enemy.y, 24, '#5ce1e6', 14, 3.8, true);
-        this.triggerHitStop(HITSTOP.SPECIAL, 4);
+        this.vfx.spawnText(enemy.x, enemy.y, 92, 'SHIELD SHATTERED!', '#ffe066', 1.1);
+        this.vfx.spawnParticles(enemy.x, enemy.y, 50, '#5ce1e6', 18, 4.8, true, 'spark');
+        enemy.localHitStopFrames = HITSTOP.SPECIAL;
+        hero.localHitStopFrames = 3;
+        this.shakeFrames = Math.max(this.shakeFrames, 8);
+        this.shakeIntensity = Math.max(this.shakeIntensity, 4);
       } else {
         enemy.shieldHp = Math.max(0, enemy.shieldHp - damage * 0.65);
         enemy.vx = knockbackX * 0.4;
         enemy.flashFrames = 4;
         this.playMappedSfx('hit');
-        this.spawnText(enemy.x, enemy.y, 40, 'BLOCKED', '#9eb8d9', 0.85);
+        this.vfx.spawnText(enemy.x, enemy.y, 84, 'BLOCKED', '#9eb8d9', 0.9);
         return;
       }
     }
@@ -709,30 +709,44 @@ export class BadScandisGame {
 
     const isHeavy = damage >= 18 || launchZ > 0;
     this.playMappedSfx(isHeavy ? 'heavy' : 'hit');
-    this.triggerHitStop(isHeavy ? HITSTOP.HEAVY : HITSTOP.LIGHT, isHeavy ? 3 : 1.5);
-    this.spawnParticles(enemy.x, enemy.y, 24, isHeavy ? '#ffe066' : '#ffffff', isHeavy ? 9 : 5, 3.2, true);
-    this.spawnText(enemy.x, enemy.y, 38, `${damage}`, isHeavy ? '#ffe066' : '#ffffff', isHeavy ? 1.05 : 0.88);
+    // Localized 3-4 frame hit-stop on attacker & victim while rain/co-op stay buttery smooth!
+    const freeze = isHeavy ? HITSTOP.HEAVY : HITSTOP.LIGHT;
+    enemy.localHitStopFrames = Math.max(enemy.localHitStopFrames, freeze);
+    hero.localHitStopFrames = Math.max(hero.localHitStopFrames, Math.max(1, freeze - 1));
+    this.shakeFrames = Math.max(this.shakeFrames, isHeavy ? 7 : 3);
+    this.shakeIntensity = Math.max(this.shakeIntensity, isHeavy ? 3.5 : 1.5);
+
+    this.vfx.spawnHitSparks(enemy.x, enemy.y, 52, isHeavy);
+    this.vfx.spawnText(
+      enemy.x,
+      enemy.y,
+      82,
+      `${damage}`,
+      isHeavy ? '#ffe066' : '#ffffff',
+      isHeavy ? 1.1 : 0.92
+    );
 
     if (freezeFrames > 0) {
       enemy.freezeFrames = enemy.isBoss ? Math.round(freezeFrames * 0.45) : freezeFrames;
       enemy.state = 'frozen';
-      this.spawnText(enemy.x, enemy.y, 48, 'FROZEN!', '#9ff7ff', 1.0);
+      this.vfx.spawnText(enemy.x, enemy.y, 96, 'FROZEN!', '#9ff7ff', 1.05);
     } else if (enemy.hp <= 0) {
       enemy.hp = 0;
       enemy.state = 'dead';
       enemy.stateFrame = 0;
       enemy.vx = knockbackX * 1.1;
-      enemy.vz = Math.max(launchZ, 4.4);
+      enemy.vz = Math.max(launchZ, 5.6);
       hero.score += enemy.scoreValue;
       this.sound.playKO();
-      this.triggerHitStop(HITSTOP.KO, 5);
-      this.spawnParticles(enemy.x, enemy.y, 20, '#ff4d6d', 16, 4.2, true);
-      this.spawnText(enemy.x, enemy.y, 44, enemy.isBoss ? 'BOSS K.O.!!' : 'K.O.!', '#ff4d6d', 1.15);
-      // Chance to drop a tallboy or pink donut on KO!
-      if (!enemy.isBoss && Math.random() < 0.22) {
+      if (enemy.isBoss) {
+        this.triggerGlobalHitStop(HITSTOP.KO, 7);
+      }
+      this.vfx.spawnParticles(enemy.x, enemy.y, 44, '#ff4d6d', 18, 4.8, true, 'spark');
+      this.vfx.spawnText(enemy.x, enemy.y, 94, enemy.isBoss ? 'BOSS K.O.!!' : 'K.O.!', '#ff4d6d', 1.2);
+      if (!enemy.isBoss && Math.random() < 0.24) {
         this.spawnPickup(Math.random() < 0.6 ? 'tallboy' : 'pink_donut', enemy.x, enemy.y);
       }
-    } else if (launchZ > 0 && (!enemy.isBoss || launchZ > 5.0)) {
+    } else if (launchZ > 0 && (!enemy.isBoss || launchZ > 6.2)) {
       enemy.state = 'knockdown';
       enemy.stateFrame = 0;
       enemy.vx = knockbackX;
@@ -754,29 +768,33 @@ export class BadScandisGame {
     if (hero.invulnFrames > 0 || hero.action === 'ko') return;
     hero.hp -= damage;
     hero.flashFrames = 8;
+    hero.hudFlashFrames = 14;
     hero.invulnFrames = knockdown ? 48 : 26;
     hero.comboCount = 0;
     hero.overdrive = Math.min(MAX_OVERDRIVE, hero.overdrive + 7);
+    hero.localHitStopFrames = HITSTOP.LIGHT;
     this.playMappedSfx('hit');
-    this.triggerHitStop(HITSTOP.LIGHT, 3);
-    this.spawnParticles(hero.x, hero.y, 22, '#ff4d6d', 7, 2.8, true);
-    this.spawnText(hero.x, hero.y, 42, `-${damage}`, '#ff4d6d', 0.95);
+    this.shakeFrames = Math.max(this.shakeFrames, 6);
+    this.shakeIntensity = Math.max(this.shakeIntensity, 3);
+    this.vfx.spawnParticles(hero.x, hero.y, 48, '#ff4d6d', 8, 3.4, true, 'spark');
+    this.vfx.spawnText(hero.x, hero.y, 88, `-${damage}`, '#ff4d6d', 1.0);
 
     if (hero.hp <= 0) {
       if (hero.lives > 1) {
         hero.lives--;
         hero.hp = hero.maxHp;
+        hero.displayHp = hero.maxHp;
         hero.action = 'knockdown';
         hero.actionFrame = 0;
-        hero.vz = 5.0;
+        hero.vz = 6.2;
         hero.vx = knockbackX;
         hero.invulnFrames = 90;
-        this.spawnText(hero.x, hero.y, 48, 'SECOND WIND!', '#ffe066', 1.15);
+        this.vfx.spawnText(hero.x, hero.y, 98, 'SECOND WIND!', '#ffe066', 1.2);
       } else {
         hero.hp = 0;
         hero.lives = 0;
         hero.action = 'ko';
-        hero.vz = 4.6;
+        hero.vz = 5.8;
         hero.vx = knockbackX;
         this.sound.playKO();
       }
@@ -784,7 +802,7 @@ export class BadScandisGame {
       hero.action = 'knockdown';
       hero.actionFrame = 0;
       hero.vx = knockbackX;
-      hero.vz = 4.6;
+      hero.vz = 5.8;
     } else {
       hero.action = 'hurt';
       hero.actionFrame = 0;
@@ -798,21 +816,22 @@ export class BadScandisGame {
     prop.hp -= damage;
     prop.flashFrames = 6;
     this.playMappedSfx('hit');
-    this.spawnParticles(prop.x, prop.y, 14, '#d9a45b', 7, 2.6, false);
+    this.vfx.spawnParticles(prop.x, prop.y, 26, '#c48f47', 8, 3.2, false, 'wood');
 
     if (prop.hp <= 0) {
       prop.destroyed = true;
       hero.score += 150;
       this.playMappedSfx('heavy');
-      this.triggerHitStop(3, 3);
+      this.shakeFrames = Math.max(this.shakeFrames, 6);
+      this.shakeIntensity = Math.max(this.shakeIntensity, 3);
       if (prop.loot === 'explosion') {
-        // Kombucha Keg pressurized fizzy shockwave!
-        this.spawnText(prop.x, prop.y, 34, 'KOMBUCHA BLAST!', '#7dff66', 1.15);
-        this.spawnParticles(prop.x, prop.y, 16, '#7dff66', 22, 4.6, true);
+        this.vfx.spawnDecal('scorch', prop.x, prop.y, 48);
+        this.vfx.spawnText(prop.x, prop.y, 68, 'KOMBUCHA BLAST!', '#7dff66', 1.18);
+        this.vfx.spawnParticles(prop.x, prop.y, 32, '#7dff66', 24, 5.4, true, 'spark');
         for (const e of this.enemies) {
           if (e.state === 'dead') continue;
-          if (Math.abs(e.x - prop.x) < 88 && Math.abs(e.y - prop.y) < 42) {
-            this.damageEnemy(e, hero, 28, Math.sign(e.x - prop.x || 1) * 5.0, 5.4, true);
+          if (Math.abs(e.x - prop.x) < 118 && Math.abs(e.y - prop.y) < 54) {
+            this.damageEnemy(e, hero, 28, Math.sign(e.x - prop.x || 1) * 6.2, 6.6, true);
           }
         }
       } else if (prop.loot) {
@@ -827,72 +846,14 @@ export class BadScandisGame {
       kind,
       x,
       y,
-      z: 8,
-      vz: 4.0,
+      z: 10,
+      vz: 5.2,
       life: 900,
     });
   }
 
-  private updateParticlesAndTexts(): void {
-    for (let i = this.particles.length - 1; i >= 0; i--) {
-      const p = this.particles[i];
-      p.x += p.vx;
-      p.y += p.vy;
-      p.vz -= p.gravity;
-      p.z = Math.max(0, p.z + p.vz);
-      p.life--;
-      if (p.life <= 0) this.particles.splice(i, 1);
-    }
-    for (let i = this.texts.length - 1; i >= 0; i--) {
-      const t = this.texts[i];
-      t.z += 0.55;
-      t.life--;
-      if (t.life <= 0) this.texts.splice(i, 1);
-    }
-  }
-
-  private spawnParticles(
-    x: number,
-    y: number,
-    z: number,
-    color: string,
-    count: number,
-    speed = 2.8,
-    glow = false
-  ): void {
-    for (let i = 0; i < count; i++) {
-      const ang = Math.random() * Math.PI * 2;
-      const spd = (0.4 + Math.random() * 0.8) * speed;
-      this.particles.push({
-        x,
-        y,
-        z,
-        vx: Math.cos(ang) * spd,
-        vy: Math.sin(ang) * spd * 0.4,
-        vz: 1.2 + Math.random() * 2.8,
-        color,
-        size: 2 + Math.floor(Math.random() * 3),
-        life: 14 + Math.floor(Math.random() * 14),
-        maxLife: 28,
-        gravity: 0.16,
-        glow,
-      });
-    }
-  }
-
-  private spawnText(
-    x: number,
-    y: number,
-    z: number,
-    text: string,
-    color: string,
-    scale = 1
-  ): void {
-    this.texts.push({ x, y, z, text, color, life: 42, maxLife: 42, scale });
-  }
-
-  private triggerHitStop(frames: number, shake = 0): void {
-    this.hitStopFrames = Math.max(this.hitStopFrames, frames);
+  private triggerGlobalHitStop(frames: number, shake = 0): void {
+    this.globalHitStopFrames = Math.max(this.globalHitStopFrames, frames);
     if (shake > 0) {
       this.shakeFrames = Math.max(this.shakeFrames, Math.ceil(shake * 2.2));
       this.shakeIntensity = Math.max(this.shakeIntensity, shake);
@@ -937,7 +898,7 @@ export class BadScandisGame {
     }
   }
 
-  public render(): void {
+  public render(alpha = 1): void {
     const ctx = this.ctx;
     ctx.imageSmoothingEnabled = false;
 
@@ -953,6 +914,9 @@ export class BadScandisGame {
     ctx.fillStyle = '#070911';
     ctx.fillRect(0, 0, SCREEN_W, SCREEN_H);
 
+    // Interpolated camera X for silky 60-120 Hz scrolling!
+    const renderCamX = this.prevCameraX + (this.cameraX - this.prevCameraX) * alpha;
+
     ctx.save();
     if (this.shakeFrames > 0) {
       const mag = this.shakeIntensity * (this.shakeFrames / 12);
@@ -965,77 +929,87 @@ export class BadScandisGame {
     const lights: LightSource[] = [];
 
     if (this.phase === 'ebike_joust' && this.ebikeState) {
-      renderEBikeJoust(ctx, this.ebikeState, this.projectiles, this.particles, this.tick, lights);
-      this.actors.drawFloatingTexts(ctx, this.texts, 0);
-      this.portland.drawRainAndLighting(ctx, 0, lights);
+      renderEBikeJoust(ctx, this.ebikeState, this.projectiles, this.vfx.particles, alpha, this.tick, lights);
+      this.actors.drawFloatingTexts(ctx, this.vfx.texts, 0);
+      this.portland.drawForegroundAndLighting(ctx, 0, lights, false);
       ctx.restore();
+      // Unshaken safe-area E-Bike HUD!
+      renderEBikeHud(ctx, this.ebikeState);
     } else {
-      // Stage 1: Portland render
-      this.portland.drawBackground(ctx, this.cameraX, this.tick, lights);
+      // Layers 1-3: Sky, Burnside Brick, Textured Wet Asphalt & Masked Puddle Reflections
+      this.portland.drawBackground(ctx, renderCamX, this.tick, lights);
+      // Ground impact craters/decals & raindrop splash rings
+      this.actors.drawDecals(ctx, this.vfx.decals, renderCamX);
+      this.portland.drawSplashRings(ctx, this.vfx.splashes, renderCamX);
 
-      // Depth-sorted 2.5D belt-scrolling draw queue!
+      // Depth-sorted 2.5D entities
       type RenderEntry = { y: number; draw: () => void };
       const queue: RenderEntry[] = [];
 
       for (const prop of this.props) {
         if (prop.destroyed) continue;
-        queue.push({
-          y: prop.y,
-          draw: () => this.actors.drawProp(ctx, prop, this.cameraX, lights),
-        });
+        queue.push({ y: prop.y, draw: () => this.actors.drawProp(ctx, prop, renderCamX, lights) });
       }
       for (const item of this.pickups) {
         queue.push({
           y: item.y,
-          draw: () => this.actors.drawPickup(ctx, item, this.cameraX, this.tick, lights),
+          draw: () => this.actors.drawPickup(ctx, item, renderCamX, this.tick, lights),
         });
       }
       for (const sc of this.scooters) {
         queue.push({
           y: sc.y,
-          draw: () => this.actors.drawScooter(ctx, sc, this.cameraX, this.tick, lights),
+          draw: () => this.actors.drawScooter(ctx, sc, renderCamX, alpha, this.tick, lights),
         });
       }
       for (const enemy of this.enemies) {
         queue.push({
           y: enemy.y,
-          draw: () => this.actors.drawEnemy(ctx, enemy, this.cameraX, this.tick, lights),
+          draw: () => this.actors.drawEnemy(ctx, enemy, renderCamX, alpha, this.tick, lights),
         });
       }
       for (const hero of this.heroes) {
         queue.push({
           y: hero.y,
-          draw: () => this.actors.drawHero(ctx, hero, this.cameraX, this.tick, lights),
+          draw: () => this.actors.drawHero(ctx, hero, renderCamX, alpha, this.tick, lights),
         });
       }
       for (const proj of this.projectiles) {
         queue.push({
           y: proj.y + 1,
-          draw: () => this.actors.drawProjectile(ctx, proj, this.cameraX, this.tick, lights),
+          draw: () => this.actors.drawProjectile(ctx, proj, renderCamX, alpha, this.tick, lights),
         });
       }
 
       queue.sort((a, b) => a.y - b.y);
       for (const entry of queue) entry.draw();
 
-      this.actors.drawParticles(ctx, this.particles, this.cameraX);
-      this.portland.drawRainAndLighting(ctx, this.cameraX, lights);
-      this.actors.drawFloatingTexts(ctx, this.texts, this.cameraX);
+      // Shell casings & combat particles
+      this.actors.drawShellCasings(ctx, this.vfx.shells, renderCamX);
+      this.actors.drawParticles(ctx, this.vfx.particles, renderCamX);
+
+      // Layers 4-5: Additive 2D Neon/Combat Lights, 3-Speed Parallax Rain & Foreground Passing Poles!
+      this.portland.drawForegroundAndLighting(ctx, renderCamX, lights, true);
+      this.actors.drawFloatingTexts(ctx, this.vfx.texts, renderCamX);
 
       ctx.restore();
 
+      // Unshaken Safe-Area Arcade HUD!
       const zoneLabel =
-        this.cameraX < 820
+        this.cameraX < 1100
           ? 'BURNSIDE STREET'
-          : this.cameraX < 1640
+          : this.cameraX < 2200
             ? 'FOOD CART PODS'
-            : this.cameraX < 2450
+            : this.cameraX < 3300
               ? 'ST. JOHNS BRIDGE'
               : 'WATERFRONT ARENA';
 
       const activeLock = this.locks.find((l) => l.active && !l.cleared);
       const boss = this.enemies.find((e) => e.isBoss);
-      const showGo = !activeLock && this.enemies.filter((e) => e.state !== 'dead').length === 0 && this.stageClearDelay === 0;
+      const showGo =
+        !activeLock &&
+        this.enemies.filter((e) => e.state !== 'dead').length === 0 &&
+        this.stageClearDelay === 0;
 
       this.hud.drawStageHud(
         ctx,

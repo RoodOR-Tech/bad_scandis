@@ -1,6 +1,5 @@
-import { SCREEN_H, SCREEN_W } from '../engine/constants';
+import { HUD_SAFE, SCREEN_H, SCREEN_W } from '../engine/constants';
 import {
-  EBikeEnemy,
   EBikeJoustState,
   InputState,
   LightSource,
@@ -9,23 +8,28 @@ import {
 } from '../engine/types';
 import { nextUid } from './heroSystem';
 
+function lerp(a: number, b: number, t: number): number {
+  return a + (b - a) * t;
+}
+
 /**
- * Playable Stage Transition: E-BIKE JOUST (Portland -> Long Island)!
- * Ant drives the fat-tire Norse E-Bike and swings his War-Axe Guitar out the side
- * to smash close-range Scooter Raiders & deflect hazards, while Odin's Marksman rides
- * pillion shooting twin blasters & Gungnir Rail-Shots at pursuing Efficiency Drones!
+ * Playable Stage Transition: E-BIKE JOUST (Portland -> Long Island, 640x360 Hi-Bit)!
+ * El Monstro drives the fat-tire Norse E-Bike and swings his War-Axe Guitar out the side
+ * to cleave raiders & deflect lasers, while Odin's Marksman rides pillion firing twin blasters
+ * and Gungnir Rail-Shots at pursuing Efficiency Drones!
  */
 export function createEBikeJoustState(): EBikeJoustState {
   return {
     active: true,
-    timerFrames: 30 * 60, // 30-second high-octane highway run!
+    timerFrames: 30 * 60,
     totalFrames: 30 * 60,
     roadScroll: 0,
-    bikeX: 115,
-    bikeY: 196,
-    bikeVx: 0,
-    bikeVy: 0,
+    bikeX: 156,
+    bikeY: 262,
+    prevBikeX: 156,
+    prevBikeY: 262,
     hp: 120,
+    displayHp: 120,
     maxHp: 120,
     invulnFrames: 45,
     shootCooldown: 0,
@@ -63,9 +67,17 @@ export function updateEBikeJoust(
   projectiles: Projectile[],
   cb: EBikeCallbacks
 ): 'running' | 'clear' | 'failed' {
+  state.prevBikeX = state.bikeX;
+  state.prevBikeY = state.bikeY;
+  if (state.displayHp > state.hp) {
+    state.displayHp = Math.max(state.hp, state.displayHp - 0.55);
+  } else {
+    state.displayHp = state.hp;
+  }
+
   state.timerFrames--;
   const boost = state.speedBoostFrames > 0 ? 1.55 : 1.0;
-  state.roadScroll += 8.5 * boost;
+  state.roadScroll += 11.2 * boost;
 
   if (state.invulnFrames > 0) state.invulnFrames--;
   if (state.shootCooldown > 0) state.shootCooldown--;
@@ -74,74 +86,81 @@ export function updateEBikeJoust(
   if (state.axeCooldown > 0) state.axeCooldown--;
   if (state.speedBoostFrames > 0) state.speedBoostFrames--;
 
-  // Combine P1 (or P2) movement so either solo or 2P co-op feels effortless
   const moveX = Math.abs(p1.moveX) > 0.1 ? p1.moveX : p2.moveX;
   const moveY = Math.abs(p1.moveY) > 0.1 ? p1.moveY : p2.moveY;
-  state.bikeX = Math.max(54, Math.min(250, state.bikeX + moveX * 3.4));
-  state.bikeY = Math.max(138, Math.min(244, state.bikeY + moveY * 2.8));
+  state.bikeX = Math.max(76, Math.min(340, state.bikeX + moveX * 4.5));
+  state.bikeY = Math.max(186, Math.min(330, state.bikeY + moveY * 3.7));
 
-  // Dash / Nitro boost
   if ((p1.dashPressed || p2.dashPressed) && state.speedBoostFrames === 0) {
     state.speedBoostFrames = 40;
     state.invulnFrames = Math.max(state.invulnFrames, 18);
     cb.playSound('jump');
-    cb.spawnParticles(state.bikeX - 24, state.bikeY, 10, '#5ce1e6', 10, 3.2, true);
+    cb.spawnParticles(state.bikeX - 32, state.bikeY, 14, '#5ce1e6', 12, 4.0, true);
   }
 
-  // Odin's Marksman: Twin Blasters (Attack) & Gungnir Rail-Shot (Fwd Special)
+  // Odin's Marksman: Twin Blasters
   if ((p1.attack || p2.attack) && state.shootCooldown === 0) {
     state.shootCooldown = 9;
     cb.playSound('blaster');
+    const sx = state.bikeX + 26;
     cb.spawnProjectile({
       id: nextUid('ebolt'),
       kind: 'ebike_bolt',
       owner: 'player',
       ownerId: 'ebike_odin',
-      x: state.bikeX + 18,
+      x: sx,
       y: state.bikeY,
-      z: 22,
-      vx: 10.5,
+      z: 30,
+      prevX: sx,
+      prevY: state.bikeY,
+      prevZ: 30,
+      vx: 13.8,
       vy: 0,
       vz: 0,
-      radius: 10,
+      radius: 14,
       damage: 14,
       piercing: false,
       breaksShield: false,
       knockdown: false,
-      life: 44,
-      maxLife: 44,
+      life: 48,
+      maxLife: 48,
       hitIds: new Set(),
     });
   }
 
+  // Gungnir Rail-Shot
   if ((p1.fwdSpecialPressed || p1.overdrivePressed || p2.fwdSpecialPressed) && state.railCooldown === 0) {
     state.railCooldown = 75;
     cb.playSound('rail');
-    cb.triggerHitStop(3, 4);
-    cb.spawnText(state.bikeX + 20, state.bikeY, 44, 'GUNGNIR RAIL!', '#ffe066', 1.0);
+    cb.triggerHitStop(3, 5);
+    cb.spawnText(state.bikeX + 26, state.bikeY, 64, 'GUNGNIR RAIL!', '#ffe066', 1.1);
+    const sx = state.bikeX + 38;
     cb.spawnProjectile({
       id: nextUid('erail'),
       kind: 'gungnir_rail',
       owner: 'player',
       ownerId: 'ebike_odin',
-      x: state.bikeX + 28,
+      x: sx,
       y: state.bikeY,
-      z: 22,
-      vx: 14,
+      z: 30,
+      prevX: sx,
+      prevY: state.bikeY,
+      prevZ: 30,
+      vx: 18,
       vy: 0,
       vz: 0,
-      radius: 18,
-      damage: 34,
+      radius: 24,
+      damage: 36,
       piercing: true,
       breaksShield: true,
       knockdown: true,
-      life: 36,
-      maxLife: 36,
+      life: 38,
+      maxLife: 38,
       hitIds: new Set(),
     });
   }
 
-  // Ant: Side War-Axe Guitar Joust Swing (Jump / Def Special / P2 Attack)
+  // El Monstro: Side War-Axe Guitar Joust Cleave
   if (
     (p1.jumpPressed || p1.defSpecialPressed || p2.jumpPressed || p2.defSpecialPressed) &&
     state.axeCooldown === 0
@@ -149,22 +168,21 @@ export function updateEBikeJoust(
     state.axeSwingFrames = 16;
     state.axeCooldown = 26;
     cb.playSound('heavy');
-    cb.spawnParticles(state.bikeX + 24, state.bikeY, 16, '#f5c242', 10, 3.0, true);
+    cb.spawnParticles(state.bikeX + 32, state.bikeY, 22, '#f5c242', 12, 3.8, true);
   }
 
-  // Spawn pursuing drones & scooter raiders!
   state.spawnTimer--;
   if (state.spawnTimer <= 0) {
     const roll = Math.random();
-    const laneY = 144 + Math.random() * 94;
+    const laneY = 192 + Math.random() * 130;
     if (roll < 0.5) {
       state.enemies.push({
         id: nextUid('drone'),
         kind: 'drone',
-        x: SCREEN_W + 24,
+        x: SCREEN_W + 32,
         y: laneY,
-        z: 18,
-        vx: -2.4,
+        z: 26,
+        vx: -3.2,
         vy: 0,
         hp: 26,
         maxHp: 26,
@@ -175,10 +193,10 @@ export function updateEBikeJoust(
       state.enemies.push({
         id: nextUid('raider'),
         kind: 'scooter_raider',
-        x: SCREEN_W + 24,
+        x: SCREEN_W + 32,
         y: laneY,
         z: 0,
-        vx: -3.6,
+        vx: -4.8,
         vy: 0,
         hp: 34,
         maxHp: 34,
@@ -189,10 +207,10 @@ export function updateEBikeJoust(
       state.enemies.push({
         id: nextUid('cone'),
         kind: 'road_cone',
-        x: SCREEN_W + 24,
+        x: SCREEN_W + 32,
         y: laneY,
         z: 0,
-        vx: -6.2 * boost,
+        vx: -8.2 * boost,
         vy: 0,
         hp: 12,
         maxHp: 12,
@@ -200,21 +218,19 @@ export function updateEBikeJoust(
         flashFrames: 0,
       });
     }
-    state.spawnTimer = Math.max(24, 52 - Math.floor(((state.totalFrames - state.timerFrames) / state.totalFrames) * 24));
+    state.spawnTimer = Math.max(
+      24,
+      52 - Math.floor(((state.totalFrames - state.timerFrames) / state.totalFrames) * 24)
+    );
   }
 
-  // Update enemies
   for (let i = state.enemies.length - 1; i >= 0; i--) {
     const e = state.enemies[i];
     if (e.flashFrames > 0) e.flashFrames--;
 
     if (e.kind === 'drone') {
-      // Hover near right side and fire lasers!
-      if (e.x > 330) {
-        e.x += e.vx;
-      } else {
-        e.y += Math.sign(state.bikeY - e.y) * 1.1;
-      }
+      if (e.x > 440) e.x += e.vx;
+      else e.y += Math.sign(state.bikeY - e.y) * 1.4;
       e.shootTimer--;
       if (e.shootTimer <= 0) {
         e.shootTimer = 78;
@@ -223,76 +239,74 @@ export function updateEBikeJoust(
           kind: 'drone_laser',
           owner: 'enemy',
           ownerId: e.id,
-          x: e.x - 12,
+          x: e.x - 16,
           y: e.y,
-          z: 20,
-          vx: -6.4,
+          z: 28,
+          prevX: e.x - 16,
+          prevY: e.y,
+          prevZ: 28,
+          vx: -8.5,
           vy: 0,
           vz: 0,
-          radius: 8,
+          radius: 11,
           damage: 10,
           piercing: false,
           breaksShield: false,
           knockdown: false,
-          life: 80,
-          maxLife: 80,
+          life: 84,
+          maxLife: 84,
           hitIds: new Set(),
         });
       }
     } else if (e.kind === 'scooter_raider') {
       e.x += e.vx;
-      e.y += Math.sign(state.bikeY - e.y) * 0.9;
+      e.y += Math.sign(state.bikeY - e.y) * 1.2;
     } else {
       e.x += e.vx;
     }
 
-    // Ant's War-Axe Guitar Joust Cleave!
     if (state.axeSwingFrames > 0) {
-      if (
-        Math.abs(e.x - (state.bikeX + 24)) < 46 &&
-        Math.abs(e.y - state.bikeY) < 28
-      ) {
+      if (Math.abs(e.x - (state.bikeX + 34)) < 62 && Math.abs(e.y - state.bikeY) < 38) {
         e.hp -= 40;
         e.flashFrames = 6;
         cb.triggerHitStop(3, 4);
         cb.playSound('heavy');
-        cb.spawnParticles(e.x, e.y, 16, '#ffe066', 10, 3.6, true);
+        cb.spawnParticles(e.x, e.y, 24, '#ffe066', 12, 4.4, true);
       }
     }
 
-    // Collision with player E-bike
     if (
       state.invulnFrames === 0 &&
-      Math.abs(e.x - state.bikeX) < 26 &&
-      Math.abs(e.y - state.bikeY) < 18
+      Math.abs(e.x - state.bikeX) < 36 &&
+      Math.abs(e.y - state.bikeY) < 24
     ) {
       state.hp = Math.max(0, state.hp - 14);
       state.invulnFrames = 38;
       e.hp = 0;
       cb.triggerHitStop(4, 6);
       cb.playSound('hit');
-      cb.spawnText(state.bikeX, state.bikeY, 40, '-14', '#ff4d6d', 1.0);
-      cb.spawnParticles(state.bikeX, state.bikeY, 16, '#ff4d6d', 12, 3.5, true);
+      cb.spawnText(state.bikeX, state.bikeY, 54, '-14', '#ff4d6d', 1.0);
+      cb.spawnParticles(state.bikeX, state.bikeY, 24, '#ff4d6d', 14, 4.2, true);
     }
 
     if (e.hp <= 0) {
       state.score += e.kind === 'drone' ? 300 : e.kind === 'scooter_raider' ? 250 : 100;
       state.enemiesDefeated++;
       cb.playSound('ko');
-      cb.spawnParticles(e.x, e.y, 16, '#f5c242', 14, 3.8, true);
-      cb.spawnText(e.x, e.y, 28, '+300', '#ffe066', 0.9);
+      cb.spawnParticles(e.x, e.y, 22, '#f5c242', 16, 4.5, true);
+      cb.spawnText(e.x, e.y, 38, '+300', '#ffe066', 0.95);
       state.enemies.splice(i, 1);
       continue;
     }
 
-    if (e.x < -50) {
-      state.enemies.splice(i, 1);
-    }
+    if (e.x < -64) state.enemies.splice(i, 1);
   }
 
-  // Update projectiles in E-Bike mode
   for (let i = projectiles.length - 1; i >= 0; i--) {
     const p = projectiles[i];
+    p.prevX = p.x;
+    p.prevY = p.y;
+    p.prevZ = p.z;
     p.x += p.vx;
     p.y += p.vy;
     p.life--;
@@ -300,25 +314,24 @@ export function updateEBikeJoust(
     if (p.owner === 'player') {
       for (const e of state.enemies) {
         if (p.hitIds.has(e.id)) continue;
-        if (Math.abs(p.x - e.x) < p.radius + 14 && Math.abs(p.y - e.y) < 18) {
+        if (Math.abs(p.x - e.x) < p.radius + 18 && Math.abs(p.y - e.y) < 24) {
           p.hitIds.add(e.id);
           e.hp -= p.damage;
           e.flashFrames = 5;
-          cb.spawnParticles(p.x, p.y, 18, '#5ce1e6', 6, 2.5, true);
+          cb.spawnParticles(p.x, p.y, 24, '#5ce1e6', 7, 3.2, true);
           if (!p.piercing) p.life = 0;
         }
       }
     } else if (
       state.invulnFrames === 0 &&
-      Math.abs(p.x - state.bikeX) < 22 &&
-      Math.abs(p.y - state.bikeY) < 16
+      Math.abs(p.x - state.bikeX) < 30 &&
+      Math.abs(p.y - state.bikeY) < 22
     ) {
       if (state.axeSwingFrames > 0) {
-        // Ant deflects drone laser with his War-Axe Guitar!
         p.owner = 'player';
         p.vx = Math.abs(p.vx) * 1.4;
         p.damage = 28;
-        cb.spawnText(state.bikeX + 20, state.bikeY, 34, 'DEFLECT!', '#6cf0ff', 1.0);
+        cb.spawnText(state.bikeX + 28, state.bikeY, 48, 'DEFLECT!', '#6cf0ff', 1.05);
         cb.playSound('heavy');
       } else {
         state.hp = Math.max(0, state.hp - p.damage);
@@ -329,7 +342,7 @@ export function updateEBikeJoust(
       }
     }
 
-    if (p.life <= 0 || p.x > SCREEN_W + 40 || p.x < -40) {
+    if (p.life <= 0 || p.x > SCREEN_W + 50 || p.x < -50) {
       projectiles.splice(i, 1);
     }
   }
@@ -344,149 +357,154 @@ export function renderEBikeJoust(
   state: EBikeJoustState,
   projectiles: Projectile[],
   particles: Particle[],
+  alpha: number,
   tick: number,
   lights: LightSource[]
 ): void {
-  // Synthwave sunset-to-night interstate sky
-  const sky = ctx.createLinearGradient(0, 0, 0, 128);
-  sky.addColorStop(0, '#100a26');
+  const sky = ctx.createLinearGradient(0, 0, 0, 174);
+  sky.addColorStop(0, '#0f0924');
   sky.addColorStop(0.55, '#3b154c');
   sky.addColorStop(1, '#c44569');
   ctx.fillStyle = sky;
-  ctx.fillRect(0, 0, SCREEN_W, 132);
+  ctx.fillRect(0, 0, SCREEN_W, 180);
 
-  // Retro glowing sunset disc
+  // Retro synthwave sun
   ctx.fillStyle = '#ffbe0b';
   ctx.beginPath();
-  ctx.arc(370, 88, 34, 0, Math.PI * 2);
+  ctx.arc(492, 118, 46, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = '#3b154c';
   for (let stripe = 0; stripe < 5; stripe++) {
-    ctx.fillRect(334, 88 + stripe * 7, 72, 2 + stripe * 0.6);
+    ctx.fillRect(442, 118 + stripe * 9, 100, 3 + stripe * 0.8);
   }
 
-  // Fast-scrolling silhouettes (trees + interstate bridge pylons)
-  const treeOff = Math.floor(state.roadScroll * 0.35) % 40;
+  // Fast-scrolling PNW pine silhouettes
+  const treeOff = Math.floor(state.roadScroll * 0.35) % 52;
   ctx.fillStyle = '#18102e';
-  for (let i = -1; i < 15; i++) {
-    const tx = i * 40 - treeOff;
+  for (let i = -1; i < 16; i++) {
+    const tx = i * 52 - treeOff;
     ctx.beginPath();
-    ctx.moveTo(tx, 130);
-    ctx.lineTo(tx + 20, 92 + ((i * 13) % 14));
-    ctx.lineTo(tx + 40, 130);
+    ctx.moveTo(tx, 176);
+    ctx.lineTo(tx + 26, 124 + ((i * 13) % 18));
+    ctx.lineTo(tx + 52, 176);
     ctx.closePath();
     ctx.fill();
   }
 
-  // Highway guardrail
+  // Highway steel guardrail
   ctx.fillStyle = '#53627a';
-  ctx.fillRect(0, 126, SCREEN_W, 8);
-  const postOff = Math.floor(state.roadScroll) % 48;
+  ctx.fillRect(0, 170, SCREEN_W, 10);
+  const postOff = Math.floor(state.roadScroll) % 64;
   ctx.fillStyle = '#9aaec4';
-  for (let px = -postOff; px < SCREEN_W; px += 48) {
-    ctx.fillRect(px, 124, 4, 12);
+  for (let px = -postOff; px < SCREEN_W; px += 64) {
+    ctx.fillRect(px, 168, 5, 16);
   }
 
   // High-speed asphalt highway
-  ctx.fillStyle = '#171a26';
-  ctx.fillRect(0, 134, SCREEN_W, SCREEN_H - 134);
-  // Dashed highway speed lines
-  const dashOff = Math.floor(state.roadScroll * 1.4) % 72;
+  ctx.fillStyle = '#151926';
+  ctx.fillRect(0, 180, SCREEN_W, SCREEN_H - 180);
+  const dashOff = Math.floor(state.roadScroll * 1.4) % 96;
   ctx.fillStyle = '#f5c242';
-  for (let dx = -dashOff; dx < SCREEN_W; dx += 72) {
-    ctx.fillRect(dx, 174, 38, 3);
-    ctx.fillRect(dx, 214, 38, 3);
+  for (let dx = -dashOff; dx < SCREEN_W; dx += 96) {
+    ctx.fillRect(dx, 232, 48, 4);
+    ctx.fillRect(dx, 286, 48, 4);
   }
 
-  // Sort bike & enemies by Y
   type DrawItem = { y: number; draw: () => void };
   const items: DrawItem[] = [];
 
-  // The Bad Scandi's Duo E-Bike!
+  const ibx = lerp(state.prevBikeX, state.bikeX, alpha);
+  const iby = lerp(state.prevBikeY, state.bikeY, alpha);
+
   items.push({
-    y: state.bikeY,
+    y: iby,
     draw: () => {
-      const bx = Math.round(state.bikeX);
-      const by = Math.round(state.bikeY);
+      const bx = Math.round(ibx);
+      const by = Math.round(iby);
       const blink = state.invulnFrames > 0 && Math.floor(state.invulnFrames / 3) % 2 === 0;
       ctx.save();
       if (blink) ctx.globalAlpha = 0.5;
-      // Ground shadow
-      ctx.fillStyle = 'rgba(0,0,0,0.5)';
+      // Soft contact shadow
+      ctx.fillStyle = 'rgba(4,6,12,0.58)';
       ctx.beginPath();
-      ctx.ellipse(bx, by + 2, 26, 7, 0, 0, Math.PI * 2);
+      ctx.ellipse(bx, by + 3, 38, 10, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      // Fat-tire E-Bike wheels
+      // Fat-tire Norse E-Bike
+      ctx.strokeStyle = '#090c14';
+      ctx.lineWidth = 7;
+      ctx.beginPath();
+      ctx.arc(bx - 22, by - 12, 13, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(bx + 24, by - 12, 13, 0, Math.PI * 2);
+      ctx.stroke();
       ctx.strokeStyle = '#5ce1e6';
       ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.arc(bx - 16, by - 8, 9, 0, Math.PI * 2);
+      ctx.arc(bx - 22, by - 12, 11, 0, Math.PI * 2);
       ctx.stroke();
       ctx.beginPath();
-      ctx.arc(bx + 18, by - 8, 9, 0, Math.PI * 2);
+      ctx.arc(bx + 24, by - 12, 11, 0, Math.PI * 2);
       ctx.stroke();
-      // Bike frame & battery pack
+
       ctx.fillStyle = '#26344d';
-      ctx.fillRect(bx - 16, by - 16, 34, 6);
+      ctx.fillRect(bx - 22, by - 23, 46, 8);
       ctx.fillStyle = '#f5c242';
-      ctx.fillRect(bx - 4, by - 15, 14, 4);
-      // Headlight beam
+      ctx.fillRect(bx - 6, by - 21, 18, 5);
       ctx.fillStyle = '#fff5b8';
-      ctx.fillRect(bx + 18, by - 22, 6, 4);
-      lights.push({ x: bx + 38, y: by - 18, radius: 68, color: '#ffe588', intensity: 0.35, screenSpace: true });
+      ctx.fillRect(bx + 24, by - 30, 8, 5);
+      lights.push({ x: bx + 50, y: by - 24, radius: 92, color: '#ffe588', intensity: 0.36, screenSpace: true });
 
-      // Front Driver: Ant (sleek black side-part hair, clean-shaven, dark/crimson biker vest)
-      ctx.fillStyle = '#1e1b24';
-      ctx.fillRect(bx + 2, by - 32, 12, 15);
+      // Front Driver: EL MONSTRO (sleek black side-part hair, clean-shaven, crimson/black vest)
+      ctx.fillStyle = '#16141d';
+      ctx.fillRect(bx + 2, by - 46, 17, 22);
       ctx.fillStyle = '#8f2234';
-      ctx.fillRect(bx + 4, by - 31, 8, 12);
+      ctx.fillRect(bx + 5, by - 44, 11, 17);
       ctx.fillStyle = '#5ce1e6';
-      ctx.fillRect(bx + 8, by - 28, 2, 4); // cyan thunder pin
-      ctx.fillStyle = '#f2c19c';
-      ctx.fillRect(bx + 4, by - 41, 9, 9);
+      ctx.fillRect(bx + 11, by - 39, 3, 5);
+      ctx.fillStyle = '#e8b38c';
+      ctx.fillRect(bx + 5, by - 58, 13, 13);
       ctx.fillStyle = '#16171f';
-      ctx.fillRect(bx + 3, by - 43, 10, 4); // sleek black hair
-      ctx.fillRect(bx + 3, by - 41, 3, 4);
+      ctx.fillRect(bx + 4, by - 61, 14, 5);
+      ctx.fillRect(bx + 4, by - 58, 4, 6);
       ctx.fillStyle = '#241812';
-      ctx.fillRect(bx + 9, by - 38, 2, 2); // eyes (clean-shaven!)
+      ctx.fillRect(bx + 12, by - 54, 3, 3);
 
-      // Ant's War-Axe Guitar Swing Arc!
+      // War-Axe Guitar Swing Arc!
       if (state.axeSwingFrames > 0) {
         ctx.strokeStyle = '#ffe066';
-        ctx.lineWidth = 4;
+        ctx.lineWidth = 5;
         ctx.beginPath();
-        ctx.arc(bx + 14, by - 22, 34, -0.9, 0.9);
+        ctx.arc(bx + 18, by - 32, 46, -0.95, 0.95);
         ctx.stroke();
         ctx.strokeStyle = '#5ce1e6';
-        ctx.lineWidth = 2;
+        ctx.lineWidth = 2.5;
         ctx.beginPath();
-        ctx.arc(bx + 14, by - 22, 28, -0.8, 0.8);
+        ctx.arc(bx + 18, by - 32, 38, -0.85, 0.85);
         ctx.stroke();
       }
 
-      // Rear Gunner: Odin's Marksman (olive jacket + orange tee, dark brown hair & beard, glasses!)
+      // Rear Gunner: ODIN'S MARKSMAN (olive jacket + orange tee, dark brown hair & beard, glasses!)
       ctx.fillStyle = '#4a572c';
-      ctx.fillRect(bx - 16, by - 34, 12, 16);
+      ctx.fillRect(bx - 22, by - 48, 17, 23);
       ctx.fillStyle = '#d95d24';
-      ctx.fillRect(bx - 12, by - 33, 6, 13); // orange shirt
-      ctx.fillStyle = '#f2c19c';
-      ctx.fillRect(bx - 14, by - 43, 9, 9);
-      ctx.fillStyle = '#3b2416';
-      ctx.fillRect(bx - 15, by - 45, 10, 4); // dark brown hair
-      ctx.fillRect(bx - 14, by - 37, 9, 4); // full beard
-      ctx.fillStyle = '#181a24';
-      ctx.fillRect(bx - 10, by - 40, 6, 3); // rectangular glasses frame
+      ctx.fillRect(bx - 16, by - 46, 8, 18);
+      ctx.fillStyle = '#e8b38c';
+      ctx.fillRect(bx - 19, by - 61, 13, 13);
+      ctx.fillStyle = '#422818';
+      ctx.fillRect(bx - 21, by - 64, 14, 5);
+      ctx.fillRect(bx - 19, by - 53, 13, 6); // beard
+      ctx.fillStyle = '#151822';
+      ctx.fillRect(bx - 14, by - 57, 9, 4); // rectangular glasses
       ctx.fillStyle = '#d8f3ff';
-      ctx.fillRect(bx - 9, by - 39, 4, 1); // lens glint
+      ctx.fillRect(bx - 13, by - 56, 6, 2);
       ctx.fillStyle = '#d0dce8';
-      ctx.fillRect(bx - 3, by - 28, 10, 4); // blaster
-
+      ctx.fillRect(bx - 4, by - 40, 14, 5);
       ctx.restore();
     },
   });
 
-  // Draw enemies
   for (const e of state.enemies) {
     items.push({
       y: e.y,
@@ -495,34 +513,32 @@ export function renderEBikeJoust(
         const ey = Math.round(e.y - e.z);
         const flash = e.flashFrames > 0;
         ctx.save();
-        ctx.fillStyle = 'rgba(0,0,0,0.4)';
+        ctx.fillStyle = 'rgba(4,6,12,0.45)';
         ctx.beginPath();
-        ctx.ellipse(ex, Math.round(e.y), 12, 4, 0, 0, Math.PI * 2);
+        ctx.ellipse(ex, Math.round(e.y), 16, 5, 0, 0, Math.PI * 2);
         ctx.fill();
-
         if (e.kind === 'drone') {
-          const hover = Math.sin(tick * 0.25 + e.x) * 3;
+          const hover = Math.sin(tick * 0.25 + e.x) * 4;
           ctx.fillStyle = flash ? '#fff' : '#2d3748';
-          ctx.fillRect(ex - 11, ey - 8 + hover, 22, 12);
+          ctx.fillRect(ex - 15, ey - 10 + hover, 30, 16);
           ctx.fillStyle = '#ff4d6d';
-          ctx.fillRect(ex - 9, ey - 4 + hover, 6, 4);
+          ctx.fillRect(ex - 12, ey - 5 + hover, 8, 5);
           ctx.fillStyle = '#5ce1e6';
-          ctx.fillRect(ex - 14, ey - 11 + hover, 28, 2);
-          lights.push({ x: ex, y: ey, radius: 34, color: '#ff4d6d', intensity: 0.32, screenSpace: true });
+          ctx.fillRect(ex - 18, ey - 14 + hover, 36, 3);
+          lights.push({ x: ex, y: ey, radius: 46, color: '#ff4d6d', intensity: 0.34, screenSpace: true });
         } else if (e.kind === 'scooter_raider') {
           ctx.fillStyle = '#76ff03';
-          ctx.fillRect(ex - 12, ey - 6, 24, 4);
-          ctx.fillRect(ex - 10, ey - 24, 3, 18);
+          ctx.fillRect(ex - 16, ey - 8, 32, 5);
+          ctx.fillRect(ex - 13, ey - 32, 4, 24);
           ctx.fillStyle = flash ? '#fff' : '#1b1d2b';
-          ctx.fillRect(ex - 6, ey - 32, 12, 22);
+          ctx.fillRect(ex - 8, ey - 44, 16, 30);
           ctx.fillStyle = '#e09f3e';
-          ctx.fillRect(ex - 5, ey - 38, 10, 6);
+          ctx.fillRect(ex - 7, ey - 52, 14, 8);
         } else {
-          // Road hazard barrier
           ctx.fillStyle = '#ff7b00';
-          ctx.fillRect(ex - 8, ey - 16, 16, 16);
+          ctx.fillRect(ex - 11, ey - 22, 22, 22);
           ctx.fillStyle = '#ffffff';
-          ctx.fillRect(ex - 7, ey - 12, 14, 4);
+          ctx.fillRect(ex - 9, ey - 16, 18, 5);
         }
         ctx.restore();
       },
@@ -532,73 +548,86 @@ export function renderEBikeJoust(
   items.sort((a, b) => a.y - b.y);
   for (const it of items) it.draw();
 
-  // Projectiles
   for (const p of projectiles) {
     const px = Math.round(p.x);
     const py = Math.round(p.y - p.z);
     if (p.kind === 'gungnir_rail') {
-      ctx.fillStyle = '#fff9d6';
-      ctx.fillRect(px - 24, py - 3, 48, 6);
       ctx.fillStyle = '#f5c242';
-      ctx.fillRect(px - 28, py - 5, 56, 2);
-      ctx.fillRect(px - 28, py + 3, 56, 2);
+      ctx.fillRect(px - 36, py - 6, 72, 12);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(px - 30, py - 2, 60, 4);
     } else if (p.owner === 'player') {
       ctx.fillStyle = '#5ce1e6';
-      ctx.fillRect(px - 7, py - 2, 14, 4);
+      ctx.fillRect(px - 10, py - 3, 20, 6);
       ctx.fillStyle = '#ffffff';
-      ctx.fillRect(px - 4, py - 1, 8, 2);
+      ctx.fillRect(px - 6, py - 1, 12, 2);
     } else {
       ctx.fillStyle = '#ff4d6d';
-      ctx.fillRect(px - 7, py - 2, 14, 4);
+      ctx.fillRect(px - 10, py - 3, 20, 6);
     }
   }
 
-  // Particles
   for (const pt of particles) {
+    if (!pt.active) continue;
     ctx.save();
     ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
     ctx.fillStyle = pt.color;
     ctx.fillRect(Math.round(pt.x), Math.round(pt.y - pt.z), pt.size, pt.size);
     ctx.restore();
   }
+}
 
-  // E-Bike HUD bar (clean 3-column non-overlapping layout)
-  ctx.fillStyle = 'rgba(8, 12, 24, 0.84)';
-  ctx.fillRect(0, 0, SCREEN_W, 32);
+export function renderEBikeHud(
+  ctx: CanvasRenderingContext2D,
+  state: EBikeJoustState
+): void {
+  // Unshaken safe-area 3-column E-Bike HUD
+  ctx.fillStyle = 'rgba(8, 12, 24, 0.88)';
+  ctx.fillRect(0, 0, SCREEN_W, 44);
   ctx.fillStyle = 'rgba(92, 225, 230, 0.35)';
-  ctx.fillRect(0, 32, SCREEN_W, 1);
+  ctx.fillRect(0, 44, SCREEN_W, 1);
 
-  // Left: Title & Bike HP Bar
+  const left = HUD_SAFE.SIDE;
+  const right = SCREEN_W - HUD_SAFE.SIDE;
+
+  // Left: Title & Segmented Bike HP Bar with damage trail
   ctx.fillStyle = '#f5c242';
-  ctx.font = 'bold 8px monospace';
+  ctx.font = 'bold 10px monospace';
   ctx.textAlign = 'left';
-  ctx.fillText('E-BIKE JOUST // PDX -> LI', 8, 11);
+  ctx.fillText('E-BIKE JOUST // PDX -> LI', left, 16);
 
+  const hpW = 166;
+  ctx.fillStyle = '#090c14';
+  ctx.fillRect(left - 1, 22, hpW + 2, 13);
   ctx.fillStyle = '#1b243b';
-  ctx.fillRect(8, 16, 124, 9);
+  ctx.fillRect(left, 23, hpW, 11);
+  ctx.fillStyle = '#fff0b3';
+  ctx.fillRect(left + 1, 24, Math.round((state.displayHp / state.maxHp) * (hpW - 2)), 9);
   ctx.fillStyle = state.hp > 40 ? '#5ce1e6' : '#ff4d6d';
-  ctx.fillRect(9, 17, Math.round((state.hp / state.maxHp) * 122), 7);
+  ctx.fillRect(left + 1, 24, Math.round((state.hp / state.maxHp) * (hpW - 2)), 9);
   ctx.fillStyle = '#070911';
-  ctx.font = 'bold 6px monospace';
-  ctx.fillText(`HP ${state.hp}`, 12, 23);
+  ctx.font = 'bold 8px monospace';
+  ctx.fillText(`BIKE HP ${state.hp}`, left + 6, 32);
 
-  // Center: Progress bar & Countdown to Long Island
+  // Center: Progress bar to Long Island
   const progress = 1 - state.timerFrames / state.totalFrames;
   ctx.fillStyle = '#ffffff';
-  ctx.font = 'bold 8px monospace';
+  ctx.font = 'bold 10px monospace';
   ctx.textAlign = 'center';
-  ctx.fillText(`${Math.ceil(state.timerFrames / 60)}s TO LONG ISLAND`, 240, 11);
+  ctx.fillText(`${Math.ceil(state.timerFrames / 60)}s TO LONG ISLAND`, SCREEN_W / 2, 16);
+  const progW = 200;
+  const progX = Math.round((SCREEN_W - progW) / 2);
   ctx.fillStyle = '#1b243b';
-  ctx.fillRect(162, 16, 156, 9);
+  ctx.fillRect(progX, 23, progW, 11);
   ctx.fillStyle = '#f5c242';
-  ctx.fillRect(163, 17, Math.round(progress * 154), 7);
+  ctx.fillRect(progX + 1, 24, Math.round(progress * (progW - 2)), 9);
 
   // Right: Score & concise controls
   ctx.textAlign = 'right';
   ctx.fillStyle = '#ffe066';
-  ctx.font = 'bold 9px monospace';
-  ctx.fillText(`SCORE ${state.score}`, SCREEN_W - 8, 11);
+  ctx.font = 'bold 11px monospace';
+  ctx.fillText(`SCORE ${state.score}`, right, 16);
   ctx.fillStyle = '#9fe8ff';
-  ctx.font = 'bold 6.5px monospace';
-  ctx.fillText('J:SHOT  K:AXE  L:RAIL  I:NITRO', SCREEN_W - 8, 24);
+  ctx.font = 'bold 8.5px monospace';
+  ctx.fillText('J:SHOT  K:AXE  L:RAIL  I:NITRO', right, 32);
 }

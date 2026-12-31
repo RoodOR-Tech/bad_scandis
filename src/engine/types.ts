@@ -31,6 +31,7 @@ export interface InputState {
   confirmPressed: boolean;
   backPressed: boolean;
   doubleTapDir: -1 | 0 | 1;
+  doubleTapVert: -1 | 0 | 1; // Streets of Rage 3 vertical evade roll!
 }
 
 export type HeroAction =
@@ -45,6 +46,7 @@ export type HeroAction =
   | 'fwd_special'
   | 'def_special'
   | 'dash'
+  | 'evade_roll'
   | 'suplex_grab'
   | 'suplex_leap'
   | 'suplex_slam'
@@ -64,11 +66,15 @@ export interface HeroEntity {
   x: number;
   y: number;
   z: number;
+  prevX: number;
+  prevY: number;
+  prevZ: number;
   vx: number;
   vy: number;
   vz: number;
   facing: Facing;
   hp: number;
+  displayHp: number; // Smooth SoR4 trailing damage-drain bar
   maxHp: number;
   lives: number;
   overdrive: number;
@@ -82,17 +88,21 @@ export interface HeroEntity {
   hitIdsThisSwing: Set<string>;
   invulnFrames: number;
   flashFrames: number;
+  hudFlashFrames: number;
+  localHitStopFrames: number;
   idleFrames: number;
+  spawnBadgeFrames: number; // Subtle P1/P2 overhead micro-chevron fades cleanly
   specialCooldown: number;
   defCooldown: number;
   dashCooldown: number;
+  rollDir: -1 | 1;
   // Odin overdrive: Huginn & Muninn ravens
   ravensTimer: number;
   ravenAngle: number;
   ravenZapCooldown: number;
-  // Ant overdrive: Jörmungandr Lariat
+  // El Monstro overdrive: Jörmungandr Lariat
   lariatTimer: number;
-  // Ant suplex grabbed enemy id
+  // El Monstro suplex grabbed enemy id
   grabbedEnemyId: string | null;
 }
 
@@ -125,11 +135,15 @@ export interface EnemyEntity {
   x: number;
   y: number;
   z: number;
+  prevX: number;
+  prevY: number;
+  prevZ: number;
   vx: number;
   vy: number;
   vz: number;
   facing: Facing;
   hp: number;
+  displayHp: number;
   maxHp: number;
   shieldHp: number;
   maxShieldHp: number;
@@ -138,9 +152,9 @@ export interface EnemyEntity {
   stateDuration: number;
   aiCooldown: number;
   flashFrames: number;
+  localHitStopFrames: number;
   freezeFrames: number;
   hitDone: boolean;
-  // Boss / unicycle extras
   phase: 1 | 2;
   mounted: boolean;
   attackPattern: number;
@@ -167,6 +181,9 @@ export interface Projectile {
   x: number;
   y: number;
   z: number;
+  prevX: number;
+  prevY: number;
+  prevZ: number;
   vx: number;
   vy: number;
   vz: number;
@@ -178,7 +195,6 @@ export interface Projectile {
   life: number;
   maxLife: number;
   hitIds: Set<string>;
-  // Boomerang keg state
   returning?: boolean;
   spinAngle?: number;
 }
@@ -213,6 +229,7 @@ export interface ScooterHazard {
   id: string;
   x: number;
   y: number;
+  prevX: number;
   vx: number;
   facing: Facing;
   warningFrames: number;
@@ -220,7 +237,11 @@ export interface ScooterHazard {
   hitIds: Set<string>;
 }
 
+export type ParticleKind = 'spark' | 'hit_ray' | 'lightning' | 'frost' | 'rune_ring' | 'dust' | 'wood' | 'prism';
+
 export interface Particle {
+  active: boolean;
+  kind: ParticleKind;
   x: number;
   y: number;
   z: number;
@@ -232,10 +253,46 @@ export interface Particle {
   life: number;
   maxLife: number;
   gravity: number;
-  glow?: boolean;
+  glow: boolean;
+  angle: number;
+}
+
+export interface ShellCasing {
+  active: boolean;
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  angle: number;
+  vAngle: number;
+  bounces: number;
+  life: number;
+  maxLife: number;
+}
+
+export interface SplashRing {
+  active: boolean;
+  x: number; // world x
+  y: number;
+  life: number;
+  maxLife: number;
+  maxRadius: number;
+}
+
+export interface GroundDecal {
+  active: boolean;
+  kind: 'crater' | 'scorch' | 'frost_patch';
+  x: number;
+  y: number;
+  radius: number;
+  life: number;
+  maxLife: number;
 }
 
 export interface FloatingText {
+  active: boolean;
   x: number;
   y: number;
   z: number;
@@ -243,7 +300,7 @@ export interface FloatingText {
   color: string;
   life: number;
   maxLife: number;
-  scale?: number;
+  scale: number;
 }
 
 export interface LightSource {
@@ -253,6 +310,7 @@ export interface LightSource {
   color: string;
   intensity: number;
   screenSpace?: boolean;
+  reflectInPuddles?: boolean;
 }
 
 export interface ArenaLock {
@@ -290,9 +348,10 @@ export interface EBikeJoustState {
   roadScroll: number;
   bikeX: number;
   bikeY: number;
-  bikeVx: number;
-  bikeVy: number;
+  prevBikeX: number;
+  prevBikeY: number;
   hp: number;
+  displayHp: number;
   maxHp: number;
   invulnFrames: number;
   shootCooldown: number;
