@@ -6,6 +6,70 @@ import { EnemyEntity, HeroEntity, HeroId, PlayMode } from '../engine/types';
  * Character/Mode Select, Pause Overlay, Stage Clear, and Game Over screens.
  */
 export class HudRenderer {
+  private portraits: Record<HeroId, HTMLImageElement | null> = {
+    odin: null,
+    ant: null,
+  };
+  private portraitReady: Record<HeroId, boolean> = {
+    odin: false,
+    ant: false,
+  };
+
+  constructor() {
+    if (typeof Image !== 'undefined') {
+      (['odin', 'ant'] as HeroId[]).forEach((id) => {
+        const img = new Image();
+        img.onload = () => {
+          this.portraitReady[id] = true;
+        };
+        img.src = `./portraits/${id}.png`;
+        this.portraits[id] = img;
+      });
+    }
+  }
+
+  private drawHeroPortrait(
+    ctx: CanvasRenderingContext2D,
+    heroId: HeroId,
+    x: number,
+    y: number,
+    w: number,
+    h: number
+  ): void {
+    const img = this.portraits[heroId];
+    if (img && this.portraitReady[heroId]) {
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(img, x, y, w, h);
+      ctx.restore();
+      return;
+    }
+
+    // Crisp procedural likeness fallback while image loads
+    ctx.fillStyle = '#151c33';
+    ctx.fillRect(x, y, w, h);
+    const cx = x + Math.floor(w / 2);
+    const cy = y + Math.floor(h / 2);
+    ctx.fillStyle = '#f2c19c';
+    ctx.fillRect(cx - 6, cy - 5, 12, 12);
+    if (heroId === 'odin') {
+      ctx.fillStyle = '#3b2416';
+      ctx.fillRect(cx - 7, cy - 8, 14, 5);
+      ctx.fillRect(cx - 6, cy + 3, 12, 5); // beard
+      ctx.fillStyle = '#181a24';
+      ctx.fillRect(cx - 5, cy - 2, 10, 4); // glasses
+      ctx.fillStyle = '#d8f3ff';
+      ctx.fillRect(cx - 4, cy - 1, 3, 2);
+      ctx.fillRect(cx + 1, cy - 1, 3, 2);
+    } else {
+      ctx.fillStyle = '#16171f';
+      ctx.fillRect(cx - 7, cy - 8, 14, 5); // sleek side-part hair
+      ctx.fillStyle = '#241812';
+      ctx.fillRect(cx - 3, cy - 1, 2, 2);
+      ctx.fillRect(cx + 2, cy - 1, 2, 2);
+    }
+  }
+
   public drawStageHud(
     ctx: CanvasRenderingContext2D,
     heroes: HeroEntity[],
@@ -26,27 +90,11 @@ export class HudRenderer {
       const left = idx === 0 ? 8 : SCREEN_W - 182;
       const accent = hero.heroId === 'odin' ? '#f5c242' : '#5ce1e6';
 
-      // Portrait badge
-      ctx.fillStyle = '#151c33';
-      ctx.fillRect(left, 4, 28, 30);
+      // Portrait badge (custom 16-bit portrait!)
+      this.drawHeroPortrait(ctx, hero.heroId, left + 1, 5, 26, 28);
       ctx.strokeStyle = accent;
       ctx.lineWidth = 1.5;
       ctx.strokeRect(left + 0.5, 4.5, 27, 29);
-
-      // Mini pixel portrait
-      ctx.fillStyle = '#f2c19c';
-      ctx.fillRect(left + 8, 11, 12, 12);
-      ctx.fillStyle = hero.heroId === 'odin' ? '#c49a52' : '#5e371f';
-      ctx.fillRect(left + 7, 8, 14, 5);
-      if (hero.heroId === 'odin') {
-        ctx.fillStyle = '#5ce1e6';
-        ctx.fillRect(left + 12, 14, 8, 4);
-      } else {
-        ctx.fillStyle = '#111521';
-        ctx.fillRect(left + 10, 14, 10, 3);
-        ctx.fillStyle = '#5e371f';
-        ctx.fillRect(left + 8, 20, 12, 6);
-      }
 
       // Name + Lives + AI tag + Score
       const tx = left + 33;
@@ -274,9 +322,9 @@ export class HudRenderer {
     ctx.fillRect(0, 0, SCREEN_W, SCREEN_H);
 
     ctx.textAlign = 'center';
-    ctx.font = 'bold 16px monospace';
+    ctx.font = 'bold 15px monospace';
     ctx.fillStyle = '#ffe066';
-    ctx.fillText('CHOOSE YOUR SCANDI & CO-OP MODE', SCREEN_W / 2, 26);
+    ctx.fillText('CHOOSE YOUR SCANDI & CO-OP MODE', SCREEN_W / 2, 24);
 
     const cards: Array<{
       id: HeroId;
@@ -288,62 +336,73 @@ export class HudRenderer {
     }> = [
       {
         id: 'odin',
-        x: 24,
+        x: 20,
         title: "ODIN'S MARKSMAN",
-        sub: '6\'0" 200 LB • RANGED GUNSLINGER',
+        sub: '6\'0" 200 LB • GUNSLINGER',
         color: '#f5c242',
         moves: [
           'ATK: Dual Retro-Arcade Blasters',
-          "FWD (L): Gungnir's Rail-Shot (Shield Break)",
-          'DEF (U): Bifrost Warp-Step + Decoy Boom',
-          'DSH (I): Sleipnir Slide Dash-Shot',
-          'OVR (O): Huginn & Muninn Orbit Ravens',
+          "FWD (L): Gungnir's Rail-Shot",
+          'DEF (U): Bifrost Warp + Decoy',
+          'DSH (I): Sleipnir Slide Shot',
+          'OVR (O): Huginn & Muninn Ravens',
         ],
       },
       {
         id: 'ant',
         x: 248,
         title: 'ANT (EL MONSTRO)',
-        sub: '5\'10" 200 LB • MELEE WEAPON MASTER',
+        sub: '5\'10" 200 LB • WEAPON MASTER',
         color: '#5ce1e6',
         moves: [
-          'ATK: Heavy Brawler + War-Axe Guitar',
-          "FWD (L): Mjolnir's Keg-Return (Hits Twice)",
-          'DEF (U): Fimbulwinter Riff (Freezes Foes)',
-          'DSH (I): Midgard Suplex (Grab & Slam!)',
-          'OVR (O): Jormungandr Lightning Lariat',
+          'ATK: Heavy Brawler + Axe Guitar',
+          "FWD (L): Mjolnir's Keg-Return",
+          'DEF (U): Fimbulwinter Freeze Riff',
+          'DSH (I): Midgard Suplex Slam!',
+          'OVR (O): Jormungandr Lariat',
         ],
       },
     ];
 
     for (const c of cards) {
       const selected = selectedHero === c.id;
-      ctx.fillStyle = selected ? 'rgba(30, 44, 78, 0.92)' : 'rgba(18, 24, 42, 0.72)';
-      ctx.fillRect(c.x, 42, 208, 134);
+      ctx.fillStyle = selected ? 'rgba(30, 44, 78, 0.94)' : 'rgba(18, 24, 42, 0.72)';
+      ctx.fillRect(c.x, 36, 212, 142);
       ctx.strokeStyle = selected ? c.color : '#2c3a5c';
       ctx.lineWidth = selected ? 2.5 : 1;
-      ctx.strokeRect(c.x, 42, 208, 134);
+      ctx.strokeRect(c.x, 36, 212, 142);
 
+      // 16-bit Character Select Portrait!
+      const px = c.x + 8;
+      const py = 44;
+      this.drawHeroPortrait(ctx, c.id, px, py, 48, 48);
+      ctx.strokeStyle = c.color;
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(px - 0.5, py - 0.5, 49, 49);
+
+      // Header beside portrait
       ctx.textAlign = 'left';
       ctx.fillStyle = c.color;
-      ctx.font = 'bold 12px monospace';
-      ctx.fillText(c.title, c.x + 10, 60);
+      ctx.font = 'bold 11px monospace';
+      ctx.fillText(c.title, c.x + 64, 57);
       ctx.fillStyle = '#c0d0eb';
       ctx.font = 'bold 7px monospace';
-      ctx.fillText(c.sub, c.x + 10, 72);
-
-      ctx.fillStyle = '#e5eeff';
-      ctx.font = '7.5px monospace';
-      c.moves.forEach((m, idx) => {
-        ctx.fillText(m, c.x + 10, 92 + idx * 15);
-      });
+      ctx.fillText(c.sub, c.x + 64, 69);
 
       if (selected) {
         ctx.fillStyle = c.color;
-        ctx.font = 'bold 8px monospace';
-        ctx.textAlign = 'right';
-        ctx.fillText('P1 PICK', c.x + 198, 60);
+        ctx.fillRect(c.x + 64, 76, 52, 13);
+        ctx.fillStyle = '#090d1a';
+        ctx.font = 'bold 7.5px monospace';
+        ctx.fillText('P1 PICK', c.x + 71, 85);
       }
+
+      // Move kit list below portrait
+      ctx.fillStyle = '#e5eeff';
+      ctx.font = '7.5px monospace';
+      c.moves.forEach((m, idx) => {
+        ctx.fillText(m, c.x + 10, 107 + idx * 14);
+      });
     }
 
     // Play Mode selector strip

@@ -436,15 +436,20 @@ export function renderEBikeJoust(
       ctx.fillRect(bx + 18, by - 22, 6, 4);
       lights.push({ x: bx + 38, y: by - 18, radius: 68, color: '#ffe588', intensity: 0.35, screenSpace: true });
 
-      // Front Driver: Ant (leaning forward on handlebars)
-      ctx.fillStyle = '#8f2234';
+      // Front Driver: Ant (sleek black side-part hair, clean-shaven, dark/crimson biker vest)
+      ctx.fillStyle = '#1e1b24';
       ctx.fillRect(bx + 2, by - 32, 12, 15);
+      ctx.fillStyle = '#8f2234';
+      ctx.fillRect(bx + 4, by - 31, 8, 12);
+      ctx.fillStyle = '#5ce1e6';
+      ctx.fillRect(bx + 8, by - 28, 2, 4); // cyan thunder pin
       ctx.fillStyle = '#f2c19c';
       ctx.fillRect(bx + 4, by - 41, 9, 9);
-      ctx.fillStyle = '#5e371f';
-      ctx.fillRect(bx + 4, by - 35, 10, 4); // beard
-      ctx.fillStyle = '#111521';
-      ctx.fillRect(bx + 8, by - 39, 5, 3); // shades
+      ctx.fillStyle = '#16171f';
+      ctx.fillRect(bx + 3, by - 43, 10, 4); // sleek black hair
+      ctx.fillRect(bx + 3, by - 41, 3, 4);
+      ctx.fillStyle = '#241812';
+      ctx.fillRect(bx + 9, by - 38, 2, 2); // eyes (clean-shaven!)
 
       // Ant's War-Axe Guitar Swing Arc!
       if (state.axeSwingFrames > 0) {
@@ -460,15 +465,20 @@ export function renderEBikeJoust(
         ctx.stroke();
       }
 
-      // Rear Gunner: Odin's Marksman (firing blasters!)
-      ctx.fillStyle = '#1f2b47';
+      // Rear Gunner: Odin's Marksman (olive jacket + orange tee, dark brown hair & beard, glasses!)
+      ctx.fillStyle = '#4a572c';
       ctx.fillRect(bx - 16, by - 34, 12, 16);
-      ctx.fillStyle = '#c7384d';
-      ctx.fillRect(bx - 26 - (tick % 4), by - 32, 10, 4); // wind-whipped scarf
+      ctx.fillStyle = '#d95d24';
+      ctx.fillRect(bx - 12, by - 33, 6, 13); // orange shirt
       ctx.fillStyle = '#f2c19c';
       ctx.fillRect(bx - 14, by - 43, 9, 9);
-      ctx.fillStyle = '#5ce1e6';
-      ctx.fillRect(bx - 9, by - 40, 5, 3); // cyber-visor
+      ctx.fillStyle = '#3b2416';
+      ctx.fillRect(bx - 15, by - 45, 10, 4); // dark brown hair
+      ctx.fillRect(bx - 14, by - 37, 9, 4); // full beard
+      ctx.fillStyle = '#181a24';
+      ctx.fillRect(bx - 10, by - 40, 6, 3); // rectangular glasses frame
+      ctx.fillStyle = '#d8f3ff';
+      ctx.fillRect(bx - 9, by - 39, 4, 1); // lens glint
       ctx.fillStyle = '#d0dce8';
       ctx.fillRect(bx - 3, by - 28, 10, 4); // blaster
 

@@ -198,7 +198,7 @@ export class ActorRenderer {
     }
 
     const skin = isHitFlash ? '#ffffff' : '#f2c19c';
-    const hair = isHitFlash ? '#ffffff' : isOdin ? '#c49a52' : '#5e371f';
+    const hair = isHitFlash ? '#ffffff' : isOdin ? '#3b2416' : '#16171f';
 
     // Height nuance: Odin 6'0" rangy (height ~42px), Ant 5'10" coiled broad brawler (height ~39px, broader shoulders)
     const torsoH = isOdin ? 16 : 15;
@@ -206,7 +206,7 @@ export class ActorRenderer {
     const legH = isOdin ? 14 : 12;
 
     // Legs & Boots
-    ctx.fillStyle = isHitFlash ? '#ffffff' : isOdin ? '#1e2740' : '#26324d';
+    ctx.fillStyle = isHitFlash ? '#ffffff' : isOdin ? '#222b3d' : '#1d2433';
     ctx.fillRect(-6 + Math.round(stride * 0.5), -legH, 5, legH - 3);
     ctx.fillRect(1 - Math.round(stride * 0.5), -legH, 5, legH - 3);
     // Combat boots
@@ -214,28 +214,36 @@ export class ActorRenderer {
     ctx.fillRect(-7 + Math.round(stride * 0.5), -4, 7, 4);
     ctx.fillRect(1 - Math.round(stride * 0.5), -4, 7, 4);
 
-    // Torso / Jacket / Flannel Vest
+    // Torso / Jacket / Biker Vest
     const torsoTop = -legH - torsoH;
     if (isOdin) {
-      // Tactical dark slate jacket + gold Norse trim + scarf
-      ctx.fillStyle = isHitFlash ? '#ffffff' : '#1f2b47';
+      // Olive-green overshirt/jacket with gold Norse rune trim over burnt-orange tee!
+      ctx.fillStyle = isHitFlash ? '#ffffff' : '#4a572c';
       ctx.fillRect(-torsoW / 2, torsoTop, torsoW, torsoH);
-      // Gold Einherjar trim
+      // Burnt-orange t-shirt center
+      ctx.fillStyle = isHitFlash ? '#ffffff' : '#d95d24';
+      ctx.fillRect(-3, torsoTop + 1, 7, torsoH - 2);
+      // Gold Einherjar collar trim
       ctx.fillStyle = isHitFlash ? '#ffffff' : '#f5c242';
-      ctx.fillRect(-torsoW / 2, torsoTop, torsoW, 2);
-      ctx.fillRect(-2, torsoTop + 2, 4, torsoH - 2);
-      // Flowing scarf tail
-      ctx.fillStyle = '#c7384d';
-      ctx.fillRect(-10, torsoTop + 1, 6, 4);
-      ctx.fillRect(-12, torsoTop + 4, 5, 3);
+      ctx.fillRect(-torsoW / 2, torsoTop, 4, 2);
+      ctx.fillRect(3, torsoTop, 4, 2);
+      // Belt
+      ctx.fillStyle = '#241c16';
+      ctx.fillRect(-torsoW / 2, torsoTop + torsoH - 2, torsoW, 2);
     } else {
-      // Ant: El Monstro Von Huginstein — broad muscular shoulders, crimson/black plaid vest + Thor thunder emblem
-      ctx.fillStyle = isHitFlash ? '#ffffff' : '#8f2234';
+      // Ant: El Monstro Von Huginstein — broad muscular shoulders, sleeveless dark leather/crimson vest over olive tee + cyan Thor bolt!
+      ctx.fillStyle = isHitFlash ? '#ffffff' : '#3d4732';
       ctx.fillRect(-torsoW / 2, torsoTop, torsoW, torsoH);
-      // Denim/leather biker vest sides
-      ctx.fillStyle = isHitFlash ? '#ffffff' : '#1e2638';
-      ctx.fillRect(-torsoW / 2, torsoTop, 4, torsoH);
-      ctx.fillRect(torsoW / 2 - 4, torsoTop, 4, torsoH);
+      // Leather & crimson biker vest panels
+      ctx.fillStyle = isHitFlash ? '#ffffff' : '#1e1b24';
+      ctx.fillRect(-torsoW / 2, torsoTop, 5, torsoH);
+      ctx.fillRect(torsoW / 2 - 5, torsoTop, 5, torsoH);
+      ctx.fillStyle = isHitFlash ? '#ffffff' : '#8f2234';
+      ctx.fillRect(-torsoW / 2 + 1, torsoTop + 1, 3, torsoH - 4);
+      ctx.fillRect(torsoW / 2 - 4, torsoTop + 1, 3, torsoH - 4);
+      // Cyan Thor thunderbolt pin on vest
+      ctx.fillStyle = '#5ce1e6';
+      ctx.fillRect(torsoW / 2 - 4, torsoTop + 5, 2, 4);
       // Belt & buckle
       ctx.fillStyle = '#f5c242';
       ctx.fillRect(-torsoW / 2, torsoTop + torsoH - 3, torsoW, 3);
@@ -245,29 +253,37 @@ export class ActorRenderer {
     const headY = torsoTop - 11;
     ctx.fillStyle = skin;
     ctx.fillRect(-5, headY, 10, 10);
-    // Hair
-    ctx.fillStyle = hair;
-    ctx.fillRect(-6, headY - 2, 12, 4);
-    ctx.fillRect(-6, headY, 3, 5);
 
     if (isOdin) {
-      // Odin's tactical golden cyber-visor (nod to Odin's one-eyed sight!)
-      ctx.fillStyle = '#5ce1e6';
-      ctx.fillRect(0, headY + 3, 6, 3);
-      ctx.fillStyle = '#f5c242';
-      ctx.fillRect(-1, headY + 2, 7, 1);
-      // Stubble
-      ctx.fillStyle = '#9c7840';
-      ctx.fillRect(-2, headY + 8, 7, 2);
-    } else {
-      // Ant: Epic Viking beard + rockstar shades
-      ctx.fillStyle = '#111521';
-      ctx.fillRect(-1, headY + 3, 7, 3);
-      ctx.fillStyle = '#5ce1e6';
-      ctx.fillRect(1, headY + 3, 2, 1);
-      // Full beard
+      // Swept-back dark brown hair with high forehead
       ctx.fillStyle = hair;
-      ctx.fillRect(-4, headY + 7, 10, 5);
+      ctx.fillRect(-6, headY - 2, 11, 4);
+      ctx.fillRect(-6, headY, 3, 6);
+      // Distinct thin dark-rimmed rectangular glasses with crisp lens glint!
+      ctx.fillStyle = '#181a24';
+      ctx.fillRect(-1, headY + 3, 7, 4);
+      ctx.fillStyle = '#d8f3ff';
+      ctx.fillRect(0, headY + 4, 2, 2);
+      ctx.fillRect(3, headY + 4, 2, 2);
+      // Full neatly trimmed dark brown beard & mustache!
+      ctx.fillStyle = hair;
+      ctx.fillRect(-4, headY + 7, 10, 4);
+      ctx.fillRect(-1, headY + 6, 6, 2);
+    } else {
+      // Ant: Short sleek black hair neatly side-parted across forehead
+      ctx.fillStyle = hair;
+      ctx.fillRect(-6, headY - 2, 12, 4);
+      ctx.fillRect(-6, headY, 3, 5);
+      ctx.fillRect(3, headY, 2, 2); // neat side sweep
+      // Clean-shaven confident brawler face + dark eyes & grin (NO beard, NO shades)
+      ctx.fillStyle = '#241812';
+      ctx.fillRect(1, headY + 4, 2, 2);
+      ctx.fillRect(4, headY + 4, 1, 2);
+      // Confident smirk + light athletic stubble
+      ctx.fillStyle = '#d49d79';
+      ctx.fillRect(-2, headY + 8, 7, 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(1, headY + 7, 3, 1);
     }
 
     // Arms & Signature Weapons
