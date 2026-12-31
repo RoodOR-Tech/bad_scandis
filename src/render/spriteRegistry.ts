@@ -51,6 +51,8 @@ export class SpriteSheetRegistry {
   private sheets = new Map<string, SpriteSheetDef>();
   private heroAtlases = new Map<HeroId, HTMLImageElement>();
   private heroReady = new Set<HeroId>();
+  private heroTier2Atlases = new Map<HeroId, HTMLImageElement>();
+  private heroTier2Ready = new Set<HeroId>();
   private enemyAtlases = new Map<EnemyKind, EnemyAtlasMeta>();
   private enemyReady = new Set<EnemyKind>();
   private flashCanvas: HTMLCanvasElement | null = null;
@@ -63,19 +65,24 @@ export class SpriteSheetRegistry {
 
   private preloadHeroAtlases(): void {
     if (typeof Image === 'undefined') return;
-    const entries: Array<[HeroId, string]> = [
-      ['odin', './sprites/odin_atlas.png'],
-      ['ant', './sprites/ant_atlas.png'],
+    const entries: Array<[HeroId, string, string]> = [
+      ['odin', './sprites/odin_atlas.png', './sprites/odin_tier2_atlas.png'],
+      ['ant', './sprites/ant_atlas.png', './sprites/ant_tier2_atlas.png'],
     ];
-    for (const [id, url] of entries) {
-      const img = new Image();
-      img.onload = () => {
-        if (img.naturalWidth > 0 && img.naturalHeight > 0) {
-          this.heroReady.add(id);
-        }
+    for (const [id, url1, url2] of entries) {
+      const img1 = new Image();
+      img1.onload = () => {
+        if (img1.naturalWidth > 0 && img1.naturalHeight > 0) this.heroReady.add(id);
       };
-      img.src = url;
-      this.heroAtlases.set(id, img);
+      img1.src = url1;
+      this.heroAtlases.set(id, img1);
+
+      const img2 = new Image();
+      img2.onload = () => {
+        if (img2.naturalWidth > 0 && img2.naturalHeight > 0) this.heroTier2Ready.add(id);
+      };
+      img2.src = url2;
+      this.heroTier2Atlases.set(id, img2);
     }
   }
 
@@ -86,6 +93,10 @@ export class SpriteSheetRegistry {
       ['aggressive_barista', './sprites/aggressive_barista_atlas.png', 128, 128, 64, 122],
       ['unicycle_bruiser', './sprites/unicycle_bruiser_atlas.png', 128, 128, 64, 122],
       ['subzero_cyclist', './sprites/subzero_cyclist_atlas.png', 160, 160, 80, 152],
+      ['tracksuit_goon', './sprites/tracksuit_goon_atlas.png', 128, 128, 64, 122],
+      ['dive_seagull', './sprites/dive_seagull_atlas.png', 128, 128, 64, 112],
+      ['bouncer_bruiser', './sprites/bouncer_bruiser_atlas.png', 128, 128, 64, 122],
+      ['big_tony', './sprites/big_tony_atlas.png', 160, 160, 80, 152],
     ];
     for (const [kind, url, cellW, cellH, pivotX, pivotY] of entries) {
       const img = new Image();
@@ -97,6 +108,20 @@ export class SpriteSheetRegistry {
       img.src = url;
       this.enemyAtlases.set(kind, { image: img, cellW, cellH, cols: 4, pivotX, pivotY });
     }
+  }
+
+  private getHeroAtlasImage(hero: HeroEntity): HTMLImageElement | null {
+    if (hero.evolutionTier >= 2) {
+      const t2 = this.heroTier2Atlases.get(hero.heroId);
+      if (t2 && (this.heroTier2Ready.has(hero.heroId) || (t2.complete && t2.naturalWidth > 0))) {
+        return t2;
+      }
+    }
+    const t1 = this.heroAtlases.get(hero.heroId);
+    if (t1 && (this.heroReady.has(hero.heroId) || (t1.complete && t1.naturalWidth > 0))) {
+      return t1;
+    }
+    return null;
   }
 
   public isHeroAtlasReady(heroId: HeroId): boolean {
@@ -572,6 +597,141 @@ export class SpriteSheetRegistry {
             break;
         }
       }
+    } else if (enemy.kind === 'tracksuit_goon') {
+      switch (enemy.state) {
+        case 'approach':
+          frameIndex = walkStep === 0 ? 1 : walkStep === 2 ? 2 : 0;
+          offsetY = walkStep === 1 || walkStep === 3 ? -2 : 0;
+          break;
+        case 'windup':
+          frameIndex = 3;
+          offsetX = -3;
+          break;
+        case 'attack':
+          frameIndex = 4;
+          offsetX = 9;
+          scaleX = 1.06;
+          break;
+        case 'hurt':
+        case 'frozen':
+        case 'grabbed':
+          frameIndex = 5;
+          break;
+        case 'knockdown':
+        case 'dead':
+          frameIndex = 6;
+          offsetY = 2;
+          break;
+        case 'getup':
+          frameIndex = 7;
+          break;
+        default:
+          frameIndex = 0;
+          scaleY = 1 + Math.sin(tick * 0.16) * 0.018;
+          break;
+      }
+    } else if (enemy.kind === 'dive_seagull') {
+      switch (enemy.state) {
+        case 'windup':
+          frameIndex = 3;
+          offsetY = -4;
+          break;
+        case 'charge':
+          frameIndex = 4;
+          offsetX = 6;
+          break;
+        case 'attack':
+          frameIndex = 5;
+          offsetX = 6;
+          break;
+        case 'hurt':
+        case 'frozen':
+        case 'grabbed':
+          frameIndex = 6;
+          break;
+        case 'knockdown':
+        case 'dead':
+          frameIndex = 7;
+          offsetY = 6;
+          break;
+        default:
+          frameIndex = Math.floor(tick * 0.24) % 3;
+          offsetY = Math.sin(tick * 0.25) * 3;
+          break;
+      }
+    } else if (enemy.kind === 'bouncer_bruiser') {
+      switch (enemy.state) {
+        case 'approach':
+          frameIndex = walkStep % 2 === 0 ? 1 : 2;
+          offsetY = walkStep % 2 === 0 ? -2 : 0;
+          break;
+        case 'windup':
+          frameIndex = 3;
+          offsetX = -4;
+          scaleY = 0.95;
+          break;
+        case 'charge':
+        case 'attack':
+          frameIndex = 4;
+          offsetX = 10;
+          scaleX = 1.06;
+          break;
+        case 'hurt':
+        case 'frozen':
+        case 'grabbed':
+          frameIndex = 6;
+          break;
+        case 'knockdown':
+        case 'dead':
+          frameIndex = 7;
+          offsetY = 2;
+          break;
+        default:
+          frameIndex = 0;
+          scaleY = 1 + Math.sin(tick * 0.12) * 0.018;
+          break;
+      }
+    } else if (enemy.kind === 'big_tony') {
+      // STAGE 2 BOSS: BIG TONY "TWO-SLICES"!
+      switch (enemy.state) {
+        case 'approach':
+          frameIndex = Math.floor(tick * 0.13) % 2 === 0 ? 1 : 0;
+          offsetY = Math.sin(tick * 0.26) * 1.5;
+          break;
+        case 'windup':
+          frameIndex = 2;
+          offsetX = -5;
+          break;
+        case 'charge':
+          frameIndex = 3;
+          offsetX = 12;
+          scaleX = 1.06;
+          break;
+        case 'attack':
+          frameIndex = 4;
+          offsetX = 8;
+          break;
+        case 'special':
+          frameIndex = 5;
+          offsetY = Math.sin(tick * 0.5) * 2.5;
+          scaleX = 1.05;
+          scaleY = 1.05;
+          break;
+        case 'hurt':
+        case 'frozen':
+          frameIndex = 6;
+          offsetX = -4;
+          break;
+        case 'knockdown':
+        case 'dead':
+          frameIndex = 7;
+          offsetY = 2;
+          break;
+        default:
+          frameIndex = 0;
+          scaleY = 1 + Math.sin(tick * 0.12) * 0.018;
+          break;
+      }
     } else {
       // STAGE 1 BOSS: THE SUB-ZERO CYCLIST!
       switch (enemy.state) {
@@ -619,7 +779,7 @@ export class SpriteSheetRegistry {
   }
 
   /**
-   * Draws a foot-anchored Hi-Bit sprite frame for any Stage 1 enemy or Boss.
+   * Draws a foot-anchored Hi-Bit sprite frame for any Stage 1/2 enemy or Boss.
    */
   public drawEnemyAtlas(
     ctx: CanvasRenderingContext2D,
@@ -680,7 +840,7 @@ export class SpriteSheetRegistry {
   }
 
   /**
-   * Real vertically mirrored, ripple-distorted puddle reflection for enemies & Sub-Zero Cyclist boss!
+   * Real vertically mirrored, ripple-distorted puddle reflection for enemies & bosses!
    */
   public drawEnemyMirroredReflection(
     ctx: CanvasRenderingContext2D,
@@ -736,8 +896,8 @@ export class SpriteSheetRegistry {
   }
 
   /**
-   * Draws a foot-anchored 128x128 Hi-Bit pixel-art frame from the hero's packed atlas.
-   * Returns true if drawn; false falls back seamlessly to procedural rendering.
+   * Draws a foot-anchored 128x128 Hi-Bit pixel-art frame from the hero's packed atlas
+   * (automatically switches to the bulkier, armored Tier 2 Runic Awakening atlas on Stage 2+!).
    */
   public drawHeroAtlas(
     ctx: CanvasRenderingContext2D,
@@ -747,8 +907,7 @@ export class SpriteSheetRegistry {
     tick: number,
     flash: boolean
   ): boolean {
-    if (!this.isHeroAtlasReady(hero.heroId)) return false;
-    const img = this.heroAtlases.get(hero.heroId);
+    const img = this.getHeroAtlasImage(hero);
     if (!img) return false;
 
     const pose = this.resolveHeroPose(hero, tick);
@@ -763,6 +922,10 @@ export class SpriteSheetRegistry {
     const srcX = col * cellW;
     const srcY = row * cellH;
 
+    // Altered Beast "POWER UP!" muscle-flex pulse on stage evolution!
+    const powerPulse =
+      hero.powerUpAnimFrames > 0 ? 1 + Math.sin(hero.powerUpAnimFrames * 0.55) * 0.08 : 1;
+
     ctx.save();
     ctx.imageSmoothingEnabled = false;
     ctx.translate(Math.round(sx), Math.round(sy));
@@ -771,17 +934,20 @@ export class SpriteSheetRegistry {
       ctx.translate(Math.round(pose.offsetX), Math.round(pose.offsetY));
     }
     if (pose.rotation !== 0) {
-      // Rotate around center-of-mass (~46px above feet) for natural swings & evade rolls!
       const rotCenterY = hero.action === 'evade_roll' ? 0 : -46;
       ctx.translate(0, rotCenterY);
       ctx.rotate(pose.rotation);
       ctx.translate(0, -rotCenterY);
     }
-    if (pose.scaleX !== 1 || pose.scaleY !== 1) {
-      ctx.scale(pose.scaleX, pose.scaleY);
+    const finalScaleX = pose.scaleX * powerPulse;
+    const finalScaleY = pose.scaleY * powerPulse;
+    if (finalScaleX !== 1 || finalScaleY !== 1) {
+      ctx.scale(finalScaleX, finalScaleY);
     }
 
-    if (flash) {
+    const doWhiteFlash =
+      flash || (hero.powerUpAnimFrames > 40 && Math.floor(hero.powerUpAnimFrames / 4) % 2 === 0);
+    if (doWhiteFlash) {
       const white = this.getFlashSilhouette(img, srcX, srcY, cellW, cellH);
       if (white) {
         ctx.drawImage(white, 0, 0, cellW, cellH, -pivotX, -pivotY, cellW, cellH);
@@ -797,7 +963,7 @@ export class SpriteSheetRegistry {
 
   /**
    * Draws a real vertically mirrored, horizontal-ripple-distorted puddle reflection
-   * directly from the hero's live painted sprite frame!
+   * directly from the hero's live painted sprite frame (Tier 1 or Tier 2 evolved!).
    */
   public drawHeroMirroredReflection(
     ctx: CanvasRenderingContext2D,
@@ -807,8 +973,7 @@ export class SpriteSheetRegistry {
     z: number,
     tick: number
   ): boolean {
-    if (!this.isHeroAtlasReady(hero.heroId)) return false;
-    const img = this.heroAtlases.get(hero.heroId);
+    const img = this.getHeroAtlasImage(hero);
     if (!img) return false;
 
     const pose = this.resolveHeroPose(hero, tick);

@@ -3,8 +3,8 @@ import { CHARGE_FRAMES, SPECIAL_COSTS } from '../../engine/constants';
 import { VfxPools } from '../../engine/pools';
 import { EnemyEntity, InputState, Projectile } from '../../engine/types';
 import { createEBikeJoustState, updateEBikeJoust } from '../ebikeJoust';
-import { createEnemy } from '../enemySystem';
-import { CombatCallbacks, createHero, updateHero } from '../heroSystem';
+import { createEnemy, updateEnemy } from '../enemySystem';
+import { applyEvolutionTier, CombatCallbacks, createHero, updateHero } from '../heroSystem';
 
 function idleInput(overrides: Partial<InputState> = {}): InputState {
   return {
@@ -225,5 +225,43 @@ describe("Bad Scandi's v0.2 Hand-to-Hand, Charge & Special Energy Combat", () =>
     expect(status).toBe('running');
     expect(projs.some((p) => p.kind === 'ebike_bolt')).toBe(true);
     expect(state.axeSwingFrames).toBeGreaterThan(0);
+  });
+
+  it('Altered Beast Tier 2 evolution boosts Max HP, triggers POWER UP anim, and speeds SP regen', () => {
+    const hero1 = createHero(0, 'odin', false, 160, 260, 1);
+    const hero2 = createHero(0, 'odin', false, 160, 260, 1);
+    const { cb } = makeHarness();
+
+    applyEvolutionTier(hero2, 2);
+    expect(hero2.evolutionTier).toBe(2);
+    expect(hero2.maxHp).toBe(hero1.maxHp + 20);
+    expect(hero2.powerUpAnimFrames).toBeGreaterThan(0);
+
+    hero1.overdrive = 0;
+    hero2.overdrive = 0;
+    updateHero(hero1, idleInput(), [], [], 0, 24, 616, cb);
+    updateHero(hero2, idleInput(), [], [], 0, 24, 616, cb);
+    expect(hero2.overdrive).toBeGreaterThan(hero1.overdrive);
+  });
+
+  it('Stage 2 Long Island spawns airborne Dive Seagulls and triggers Big Tony Phase 2 Overdrive', () => {
+    const hero = createHero(0, 'ant', false, 180, 260, 2);
+    const gull = createEnemy('dive_seagull', 420, 260);
+    expect(gull.z).toBeGreaterThan(40);
+
+    const tony = createEnemy('big_tony', 460, 260);
+    tony.hp = Math.floor(tony.maxHp * 0.45);
+    const spawned: string[] = [];
+    updateEnemy(tony, [hero], 0, 640, {
+      damageHero: () => {},
+      spawnProjectile: () => {},
+      spawnEnemy: (kind) => spawned.push(kind),
+      spawnParticles: () => {},
+      spawnText: () => {},
+      playSound: () => {},
+    });
+    expect(tony.phase).toBe(2);
+    expect(spawned).toContain('tracksuit_goon');
+    expect(spawned).toContain('dive_seagull');
   });
 });

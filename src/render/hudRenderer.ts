@@ -185,7 +185,9 @@ export class HudRenderer {
     showGoArrow: boolean,
     bannerText: string,
     bannerTimer: number,
-    tick: number
+    tick: number,
+    stageTitle = 'STAGE 1: PORTLAND',
+    stageSub = 'RAIN, COFFEE & CHAOS'
   ): void {
     // Sleek dark metallic HUD strip inside top safe area
     const barH = 50;
@@ -220,6 +222,16 @@ export class HudRenderer {
             : accent;
       ctx.lineWidth = 2;
       ctx.strokeRect(px, py, pSize, pSize);
+
+      // Altered Beast Evolution Tier badge tucked cleanly on portrait corner!
+      if (hero.evolutionTier >= 2) {
+        ctx.fillStyle = '#090c14';
+        ctx.fillRect(px + 1, py + pSize - 11, 22, 10);
+        ctx.fillStyle = accent;
+        ctx.font = 'bold 7.5px monospace';
+        ctx.textAlign = 'left';
+        ctx.fillText(`LV${hero.evolutionTier}`, px + 3, py + pSize - 3);
+      }
 
       // Name + Tag + Score
       const tx = left + pSize + 7;
@@ -265,26 +277,27 @@ export class HudRenderer {
     ctx.textAlign = 'center';
     ctx.fillStyle = '#dce8ff';
     ctx.font = 'bold 9px monospace';
-    ctx.fillText('STAGE 1: PORTLAND', SCREEN_W / 2, 18);
+    ctx.fillText(stageTitle, SCREEN_W / 2, 18);
     ctx.fillStyle = '#5ce1e6';
     ctx.font = 'bold 8.5px monospace';
     ctx.fillText(zoneLabel, SCREEN_W / 2, 31);
-    ctx.fillStyle = 'rgba(245, 194, 66, 0.72)';
+    ctx.fillStyle = 'rgba(245, 194, 66, 0.78)';
     ctx.font = 'bold 7px monospace';
-    ctx.fillText('RAIN, COFFEE & CHAOS', SCREEN_W / 2, 43);
+    ctx.fillText(stageSub, SCREEN_W / 2, 43);
 
     // Boss HP Bar in bottom safe zone (with damage-trail drain!)
     if (boss && boss.state !== 'dead') {
       const bw = 380;
       const bx = Math.round((SCREEN_W - bw) / 2);
       const by = SCREEN_H - HUD_SAFE.BOTTOM - 22;
+      const isFireBoss = boss.kind === 'big_tony';
       ctx.fillStyle = 'rgba(8, 12, 24, 0.9)';
       ctx.fillRect(bx - 10, by - 14, bw + 20, 32);
-      ctx.strokeStyle = boss.phase === 2 ? '#ff4d94' : '#4de8ff';
+      ctx.strokeStyle = isFireBoss ? '#ff7b47' : boss.phase === 2 ? '#ff4d94' : '#4de8ff';
       ctx.lineWidth = 1.5;
       ctx.strokeRect(bx - 9.5, by - 13.5, bw + 19, 31);
 
-      ctx.fillStyle = boss.phase === 2 ? '#ff85b3' : '#9ff7ff';
+      ctx.fillStyle = isFireBoss ? '#ffe066' : boss.phase === 2 ? '#ff85b3' : '#9ff7ff';
       ctx.font = 'bold 9.5px monospace';
       ctx.textAlign = 'left';
       ctx.fillText(
@@ -298,7 +311,7 @@ export class HudRenderer {
       ctx.fillRect(bx, by + 1, bw, 11);
       ctx.fillStyle = '#ffe599';
       ctx.fillRect(bx + 1, by + 2, Math.round((bw - 2) * Math.max(0, boss.displayHp / boss.maxHp)), 9);
-      ctx.fillStyle = boss.phase === 2 ? '#ff4d94' : '#4de8ff';
+      ctx.fillStyle = isFireBoss ? '#ff595e' : boss.phase === 2 ? '#ff4d94' : '#4de8ff';
       ctx.fillRect(bx + 1, by + 2, Math.round((bw - 2) * Math.max(0, boss.hp / boss.maxHp)), 9);
       ctx.fillStyle = 'rgba(9,12,20,0.45)';
       for (let s = 1; s < 10; s++) ctx.fillRect(bx + Math.round((bw * s) / 10), by + 2, 1, 9);
@@ -331,12 +344,12 @@ export class HudRenderer {
       ctx.save();
       ctx.globalAlpha = alpha;
       ctx.fillStyle = 'rgba(9, 13, 26, 0.88)';
-      ctx.fillRect(110, 62, SCREEN_W - 220, 28);
+      ctx.fillRect(100, 62, SCREEN_W - 200, 28);
       ctx.strokeStyle = '#f5c242';
       ctx.lineWidth = 1.5;
-      ctx.strokeRect(110.5, 62.5, SCREEN_W - 221, 27);
+      ctx.strokeRect(100.5, 62.5, SCREEN_W - 201, 27);
       ctx.fillStyle = '#ffe066';
-      ctx.font = 'bold 12px monospace';
+      ctx.font = 'bold 11.5px monospace';
       ctx.textAlign = 'center';
       ctx.fillText(bannerText, SCREEN_W / 2, 80);
       ctx.restore();
@@ -375,55 +388,58 @@ export class HudRenderer {
 
     // Logo frame inside safe area
     ctx.fillStyle = 'rgba(245, 194, 66, 0.13)';
-    ctx.fillRect(68, 30, SCREEN_W - 136, 92);
+    ctx.fillRect(68, 26, SCREEN_W - 136, 90);
     ctx.strokeStyle = '#f5c242';
     ctx.lineWidth = 2;
-    ctx.strokeRect(68, 30, SCREEN_W - 136, 92);
+    ctx.strokeRect(68, 26, SCREEN_W - 136, 90);
 
     ctx.textAlign = 'center';
     ctx.font = 'bold 46px monospace';
     ctx.fillStyle = '#d93848';
-    ctx.fillText("BAD SCANDI'S", SCREEN_W / 2 + 3, 84);
+    ctx.fillText("BAD SCANDI'S", SCREEN_W / 2 + 3, 79);
     ctx.fillStyle = '#ffe066';
-    ctx.fillText("BAD SCANDI'S", SCREEN_W / 2, 81);
+    ctx.fillText("BAD SCANDI'S", SCREEN_W / 2, 76);
 
     ctx.font = 'bold 11px monospace';
     ctx.fillStyle = '#5ce1e6';
-    ctx.fillText('PORTLAND -> LONG ISLAND -> DENMARK -> GERMANY -> BARCELONA', SCREEN_W / 2, 108);
+    ctx.fillText('PORTLAND -> LONG ISLAND -> DENMARK -> GERMANY -> BARCELONA', SCREEN_W / 2, 103);
 
     // GDD Opening Hook
-    ctx.font = 'bold 17px monospace';
+    ctx.font = 'bold 16.5px monospace';
     ctx.fillStyle = '#ffffff';
-    ctx.fillText('"ARE YOU BAD ENOUGH SCANDIS?"', SCREEN_W / 2, 156);
+    ctx.fillText('"ARE YOU BAD ENOUGH SCANDIS?"', SCREEN_W / 2, 146);
 
-    ctx.font = '11px monospace';
+    ctx.font = '10.5px monospace';
     ctx.fillStyle = '#c5d4f0';
     ctx.fillText(
-      'The Syndicate of Mild Inconvenience stole the package. Skip happy hour. Brawl Europe.',
+      'Evolve your Norse power each city — new locales, weather, enemies & bosses!',
       SCREEN_W / 2,
-      180
+      168
     );
 
     const options = [
-      '[ PRESS START ] — STAGE 1: PORTLAND',
+      '[ PRESS START ] — STAGE 1: PORTLAND (RAIN)',
+      'STAGE 2: LONG ISLAND — POWER UP! (TIER 2)',
       'QUICK LAUNCH — E-BIKE JOUST DEMO',
     ];
     options.forEach((label, idx) => {
-      const y = 232 + idx * 32;
+      const y = 212 + idx * 30;
       const active = idx === selectedIndex;
       if (active) {
-        ctx.fillStyle = 'rgba(245, 194, 66, 0.2)';
-        ctx.fillRect(142, y - 18, SCREEN_W - 284, 24);
-        ctx.strokeStyle = '#ffe066';
+        ctx.fillStyle = idx === 1 ? 'rgba(255, 123, 71, 0.24)' : 'rgba(245, 194, 66, 0.2)';
+        ctx.fillRect(116, y - 17, SCREEN_W - 232, 23);
+        ctx.strokeStyle = idx === 1 ? '#ff9f1c' : '#ffe066';
         ctx.lineWidth = 2;
-        ctx.strokeRect(142, y - 18, SCREEN_W - 284, 24);
+        ctx.strokeRect(116, y - 17, SCREEN_W - 232, 23);
       }
-      ctx.font = 'bold 13.5px monospace';
+      ctx.font = 'bold 12.5px monospace';
       ctx.fillStyle =
         active && Math.floor(tick / 16) % 2 === 0
           ? '#ffffff'
           : active
-            ? '#ffe066'
+            ? idx === 1
+              ? '#ffbe55'
+              : '#ffe066'
             : '#8ea2c7';
       ctx.fillText(active ? `> ${label} <` : label, SCREEN_W / 2, y);
     });

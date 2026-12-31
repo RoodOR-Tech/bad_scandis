@@ -72,10 +72,12 @@ export function createHero(
   heroId: HeroId,
   isAI: boolean,
   startX: number,
-  startY: number
+  startY: number,
+  evolutionTier: 1 | 2 | 3 | 4 | 5 = 1
 ): HeroEntity {
   const isOdin = heroId === 'odin';
-  const maxHp = isOdin ? 115 : 130;
+  const baseHp = isOdin ? 115 : 130;
+  const maxHp = baseHp + (evolutionTier - 1) * 20;
   return {
     id: `hero_${slot}_${heroId}`,
     slot,
@@ -83,6 +85,8 @@ export function createHero(
     name: isOdin ? "ODIN'S MARKSMAN" : 'EL MONSTRO',
     subtitle: isOdin ? 'TACTICAL STRIKER' : 'VON HUGINSTEIN',
     isAI,
+    evolutionTier,
+    powerUpAnimFrames: evolutionTier > 1 ? 92 : 0,
     x: startX,
     y: startY,
     z: 0,
@@ -97,7 +101,7 @@ export function createHero(
     displayHp: maxHp,
     maxHp,
     lives: 3,
-    overdrive: 40, // Start with enough Special Energy for 1 opening Norse special!
+    overdrive: evolutionTier > 1 ? 60 : 40,
     score: 0,
     comboCount: 0,
     comboTimer: 0,
@@ -124,6 +128,21 @@ export function createHero(
     lariatTimer: 0,
     grabbedEnemyId: null,
   };
+}
+
+/**
+ * Altered Beast-style stage-by-stage character evolution!
+ * Upgrades tier, boosts Max HP, refills health, and triggers the dramatic POWER UP! burst.
+ */
+export function applyEvolutionTier(hero: HeroEntity, tier: 1 | 2 | 3 | 4 | 5): void {
+  hero.evolutionTier = tier;
+  const baseHp = hero.heroId === 'odin' ? 115 : 130;
+  hero.maxHp = baseHp + (tier - 1) * 20;
+  hero.hp = hero.maxHp;
+  hero.displayHp = hero.maxHp;
+  hero.overdrive = Math.max(hero.overdrive, 60);
+  hero.powerUpAnimFrames = tier > 1 ? 96 : 0;
+  hero.invulnFrames = Math.max(hero.invulnFrames, 70);
 }
 
 /**
@@ -261,6 +280,7 @@ export function updateHero(
 
   if (hero.hudFlashFrames > 0) hero.hudFlashFrames--;
   if (hero.spawnBadgeFrames > 0) hero.spawnBadgeFrames--;
+  if (hero.powerUpAnimFrames > 0) hero.powerUpAnimFrames--;
   if (hero.action === 'ko') return;
 
   if (hero.localHitStopFrames > 0) {
@@ -278,9 +298,10 @@ export function updateHero(
     if (hero.comboTimer === 0) hero.comboCount = 0;
   }
 
-  // Passive Streets of Rage 3-style Special Energy trickle recharge!
+  // Passive Streets of Rage 3-style Special Energy trickle recharge (boosted +15% per Altered Beast tier!)
   if (hero.lariatTimer === 0 && hero.ravensTimer === 0 && hero.overdrive < MAX_OVERDRIVE) {
-    hero.overdrive = Math.min(MAX_OVERDRIVE, hero.overdrive + ENERGY_REGEN_PER_TICK);
+    const tierRegenMult = 1 + (hero.evolutionTier - 1) * 0.15;
+    hero.overdrive = Math.min(MAX_OVERDRIVE, hero.overdrive + ENERGY_REGEN_PER_TICK * tierRegenMult);
   }
 
   // Odin Overdrive: Huginn & Muninn ravens

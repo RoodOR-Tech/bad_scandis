@@ -440,6 +440,47 @@ export class ActorRenderer {
       lights.push({ x: wx, y: sy - 24, radius: 140, color: '#6cf0ff', intensity: 0.54 * (1 - prog) });
     }
 
+    // === ALTERED BEAST TIER 2+ RUNIC AWAKENING AURA & POWER-UP LIGHTNING PILLAR! ===
+    if (hero.evolutionTier >= 2) {
+      const auraCol = isOdin ? '#ffe066' : '#5ce1e6';
+      ctx.save();
+      // Rising crackling Altered Beast Norse energy sparks around evolved silhouette (no foot ring!)
+      for (let sp = 0; sp < 6; sp++) {
+        const ang = tick * 0.14 + sp * 1.05;
+        const rise = (tick * 1.9 + sp * 15) % 88;
+        const px = Math.round(sx + Math.cos(ang) * (18 + (sp % 2) * 5));
+        const py = Math.round(sy - 10 - rise);
+        ctx.globalAlpha = (1 - rise / 88) * 0.8;
+        ctx.fillStyle = sp % 3 === 0 ? '#ffffff' : auraCol;
+        ctx.fillRect(px - 1, py - 2, 2, 5);
+      }
+      ctx.restore();
+      lights.push({ x: wx, y: sy - 46, radius: 66, color: auraCol, intensity: 0.28 });
+    }
+
+    if (hero.powerUpAnimFrames > 0) {
+      const pCol = isOdin ? '#ffe066' : '#5ce1e6';
+      const pct = hero.powerUpAnimFrames / 96;
+      ctx.save();
+      ctx.globalAlpha = Math.min(0.85, pct * 1.2);
+      // Blazing Altered Beast vertical power-up beam & shockwaves!
+      const beamW = 24 + (1 - pct) * 26;
+      ctx.fillStyle = pCol;
+      ctx.globalAlpha = pct * 0.34;
+      ctx.fillRect(Math.round(sx - beamW / 2), 0, Math.round(beamW), sy);
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2.5;
+      ctx.globalAlpha = pct * 0.85;
+      ctx.beginPath();
+      ctx.moveTo(sx - 8, 0);
+      ctx.lineTo(sx + 6, sy * 0.35);
+      ctx.lineTo(sx - 10, sy * 0.65);
+      ctx.lineTo(sx, sy - 20);
+      ctx.stroke();
+      ctx.restore();
+      lights.push({ x: wx, y: sy - 48, radius: 145, color: pCol, intensity: 0.6 * pct });
+    }
+
     // === PRIMARY RENDERER: PACKED 19-FRAME PAINTED HI-BIT SPRITE ATLAS ===
     if (
       this.sprites.drawHeroAtlas(ctx, hero, sx, sy, tick, flash) ||
@@ -1065,6 +1106,47 @@ export class ActorRenderer {
         });
       }
 
+      // STAGE 2 BOSS: BIG TONY "TWO-SLICES" Fiery Oven Aura & Telegraph Ring!
+      if (enemy.kind === 'big_tony') {
+        const isP2 = enemy.phase === 2;
+        const glow = isP2 ? '#ff3b30' : '#ff8c42';
+        if (isP2 && enemy.state !== 'dead') {
+          ctx.strokeStyle = '#ff595e';
+          ctx.lineWidth = 2.5;
+          ctx.globalAlpha = 0.5 + Math.sin(tick * 0.45) * 0.25;
+          ctx.beginPath();
+          ctx.ellipse(0, -56, 56, 50, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        if (enemy.state === 'windup' || enemy.state === 'special') {
+          ctx.strokeStyle = '#ffe066';
+          ctx.lineWidth = 3;
+          ctx.globalAlpha = 0.85;
+          ctx.beginPath();
+          ctx.arc(0, -58, 52 + Math.sin(tick * 0.5) * 6, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        lights.push({
+          x: ix,
+          y: sy - 54,
+          radius: isP2 ? 175 : 132,
+          color: glow,
+          intensity: isP2 ? 0.56 : 0.36,
+        });
+      }
+
+      // Boardwalk Dive-Bomb Seagull swoop speed streaks
+      if (enemy.kind === 'dive_seagull' && enemy.state === 'charge') {
+        ctx.strokeStyle = 'rgba(255, 240, 200, 0.72)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(-18, -32);
+        ctx.lineTo(-42, -46);
+        ctx.moveTo(-14, -22);
+        ctx.lineTo(-36, -34);
+        ctx.stroke();
+      }
+
       // Faceted Cracked Ice Encasement (El Monstro's Fimbulwinter Riff!)
       if (frozen) {
         const hBox = enemy.isBoss ? 124 : enemy.kind === 'unicycle_bruiser' && enemy.mounted ? 116 : 94;
@@ -1589,6 +1671,18 @@ export class ActorRenderer {
       ctx.fillRect(-14, -17, 28, 4);
       ctx.fillStyle = '#ff3b7f';
       ctx.fillRect(-5, -12, 10, 6);
+    } else if (item.kind === 'bec_roll') {
+      // Foil-wrapped Long Island Bacon-Egg-and-Cheese Kaiser Roll!
+      ctx.fillStyle = '#090c14';
+      ctx.fillRect(-15, -18, 30, 17);
+      ctx.fillStyle = '#dce6f2';
+      ctx.fillRect(-14, -16, 28, 14);
+      ctx.fillStyle = '#f5b841';
+      ctx.fillRect(-10, -14, 20, 6);
+      ctx.fillStyle = '#d62828';
+      ctx.fillRect(-10, -8, 20, 3);
+      ctx.fillStyle = '#ffe066';
+      ctx.fillRect(-10, -11, 20, 3);
     }
 
     ctx.restore();
@@ -1597,7 +1691,7 @@ export class ActorRenderer {
       x: item.x,
       y: sy - 10,
       radius: 38,
-      color: item.kind === 'pink_donut' ? '#ff7eb9' : '#f5c242',
+      color: item.kind === 'pink_donut' ? '#ff7eb9' : item.kind === 'bec_roll' ? '#ffae42' : '#f5c242',
       intensity: 0.28,
     });
   }
@@ -1744,6 +1838,26 @@ export class ActorRenderer {
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(-2, -2, 8, 4);
       lights.push({ x: ix, y: sy, radius: 42, color: '#4de8ff', intensity: 0.45 });
+    } else if (proj.kind === 'pizza_disc') {
+      // Big Tony's blazing spinning pepperoni pizza disc!
+      ctx.rotate((proj.spinAngle ?? 0) + tick * 0.42);
+      ctx.fillStyle = '#ff595e';
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 16, 9, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#e09f3e';
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 14, 7, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffe066';
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 11, 5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#c92a2a';
+      ctx.fillRect(-6, -2, 3, 3);
+      ctx.fillRect(3, -3, 3, 3);
+      ctx.fillRect(-1, 1, 3, 3);
+      lights.push({ x: ix, y: sy, radius: 52, color: '#ff7b47', intensity: 0.48, reflectInPuddles: true });
     } else if (proj.kind === 'drone_laser') {
       ctx.fillStyle = '#ff4d6d';
       ctx.fillRect(-11, -3, 22, 6);

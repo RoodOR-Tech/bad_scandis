@@ -30,6 +30,7 @@ import {
 } from '../engine/types';
 import { ActorRenderer } from '../render/actorRenderer';
 import { HudRenderer } from '../render/hudRenderer';
+import { LongIslandRenderer } from '../render/longIslandRenderer';
 import { PortlandRenderer } from '../render/portlandRenderer';
 import { SpriteSheetRegistry } from '../render/spriteRegistry';
 import {
@@ -40,6 +41,7 @@ import {
 } from './ebikeJoust';
 import { createEnemy, updateEnemy } from './enemySystem';
 import {
+  applyEvolutionTier,
   CombatCallbacks,
   computeAIHeroInput,
   createHero,
@@ -47,11 +49,13 @@ import {
   updateHero,
 } from './heroSystem';
 import { createStage1Locks, createStage1Props } from './stage1Data';
+import { createStage2Locks, createStage2Props } from './stage2Data';
 
 export class BadScandisGame {
   public readonly sprites = new SpriteSheetRegistry();
   public readonly vfx = new VfxPools();
   private readonly portland = new PortlandRenderer();
+  private readonly longIsland = new LongIslandRenderer();
   private readonly actors = new ActorRenderer(this.sprites);
   private readonly hud = new HudRenderer();
 
@@ -60,6 +64,8 @@ export class BadScandisGame {
   public tick = 0;
 
   private titleIndex = 0;
+  private selectedStartStage: 1 | 2 = 1;
+  private lastClearedStage: 1 | 2 = 1;
   private selectedHero: HeroId = 'odin';
   private playMode: PlayMode = '1p_duo';
   private menuNavCooldown = 0;
@@ -120,16 +126,16 @@ export class BadScandisGame {
     this.input.setTwoPlayerKeyboard(this.playMode === '2p_local');
 
     if (this.playMode === '1p_solo') {
-      this.heroes = [createHero(0, this.selectedHero, false, 150, 274)];
+      this.heroes = [createHero(0, this.selectedHero, false, 150, 274, 1)];
     } else if (this.playMode === '1p_duo') {
       this.heroes = [
-        createHero(0, this.selectedHero, false, 162, 256),
-        createHero(1, p2Hero, true, 108, 298),
+        createHero(0, this.selectedHero, false, 162, 256, 1),
+        createHero(1, p2Hero, true, 108, 298, 1),
       ];
     } else {
       this.heroes = [
-        createHero(0, this.selectedHero, false, 162, 256),
-        createHero(1, p2Hero, false, 108, 298),
+        createHero(0, this.selectedHero, false, 162, 256, 1),
+        createHero(1, p2Hero, false, 108, 298, 1),
       ];
     }
 
@@ -141,6 +147,78 @@ export class BadScandisGame {
     this.bannerTimer = 170;
     this.sound.playTheme('portland');
     this.sound.setRainAmbience(true);
+  }
+
+  /**
+   * Stage 2: Long Island, NY — "Suburban Fury"
+   * Evolves both heroes to Altered Beast Tier 2 ("RUNIC AWAKENING": +15% DMG, +20 HP, evolved sprites & aura!)
+   */
+  public startStage2(carryHeroes = false): void {
+    this.phase = 'stage2';
+    this.paused = false;
+    this.cameraX = 0;
+    this.prevCameraX = 0;
+    this.globalHitStopFrames = 0;
+    this.shakeFrames = 0;
+    this.enemies = [];
+    this.projectiles = [];
+    this.pickups = [];
+    this.scooters = [];
+    this.vfx.clear();
+    this.locks = createStage2Locks();
+    this.props = createStage2Props();
+    this.stageClearDelay = 0;
+    this.goArrowWasShown = false;
+    this.stormFlash = 0;
+
+    if (carryHeroes && this.heroes.length > 0) {
+      this.heroes.forEach((h, idx) => {
+        h.x = idx === 0 ? 162 : 108;
+        h.y = idx === 0 ? 256 : 298;
+        h.z = 0;
+        h.prevX = h.x;
+        h.prevY = h.y;
+        h.prevZ = 0;
+        h.facing = 1;
+        h.action = 'idle';
+        h.lives = Math.max(h.lives, 2);
+        applyEvolutionTier(h, 2);
+      });
+    } else {
+      const p2Hero: HeroId = this.selectedHero === 'odin' ? 'ant' : 'odin';
+      this.input.setTwoPlayerKeyboard(this.playMode === '2p_local');
+      if (this.playMode === '1p_solo') {
+        this.heroes = [createHero(0, this.selectedHero, false, 150, 274, 2)];
+      } else if (this.playMode === '1p_duo') {
+        this.heroes = [
+          createHero(0, this.selectedHero, false, 162, 256, 2),
+          createHero(1, p2Hero, true, 108, 298, 2),
+        ];
+      } else {
+        this.heroes = [
+          createHero(0, this.selectedHero, false, 162, 256, 2),
+          createHero(1, p2Hero, false, 108, 298, 2),
+        ];
+      }
+      this.heroes.forEach((h) => applyEvolutionTier(h, 2));
+    }
+
+    // Altered Beast "POWER UP!" callout + particle burst!
+    for (const h of this.heroes) {
+      const col = h.heroId === 'odin' ? '#ffe066' : '#5ce1e6';
+      this.vfx.spawnParticles(h.x, h.y, 44, col, 22, 4.8, true, 'lightning');
+      this.vfx.spawnText(h.x, h.y, 108, 'POWER UP! LV2 AWAKENED!', col, 1.15);
+    }
+
+    // Immediate Long Island opening encounter: Tracksuit Goon + Dive-Bomb Seagull!
+    this.enemies.push(createEnemy('tracksuit_goon', 470, 256));
+    this.enemies.push(createEnemy('dive_seagull', 555, 294));
+
+    this.bannerText = 'STAGE 2: LONG ISLAND — POWER UP! RUNIC AWAKENING';
+    this.bannerTimer = 185;
+    this.sound.setRainAmbience(false);
+    this.sound.playTheme('portland');
+    this.sound.playOverdrive();
   }
 
   public startEBikeJoust(): void {
@@ -156,13 +234,20 @@ export class BadScandisGame {
   public handleCanvasPointer(lx: number, ly: number): void {
     this.sound.unlock();
     if (this.phase === 'title') {
-      if (ly >= 210 && ly < 248) {
+      if (ly >= 194 && ly < 224) {
         this.titleIndex = 0;
+        this.selectedStartStage = 1;
         this.sound.playMenuBlip(true);
         this.phase = 'select';
         this.menuNavCooldown = 10;
-      } else if (ly >= 248 && ly <= 286) {
+      } else if (ly >= 224 && ly < 254) {
         this.titleIndex = 1;
+        this.selectedStartStage = 2;
+        this.sound.playMenuBlip(true);
+        this.phase = 'select';
+        this.menuNavCooldown = 10;
+      } else if (ly >= 254 && ly <= 290) {
+        this.titleIndex = 2;
         this.sound.playMenuBlip(true);
         this.startEBikeJoust();
       }
@@ -195,7 +280,8 @@ export class BadScandisGame {
       }
       if (ly > 312) {
         this.sound.playMenuBlip(true);
-        this.startStage1();
+        if (this.selectedStartStage === 2) this.startStage2(false);
+        else this.startStage1();
       }
       return;
     }
@@ -219,14 +305,23 @@ export class BadScandisGame {
 
     if (this.phase === 'title') {
       this.sound.playTheme('title');
-      if (p1.upPressed || p1.downPressed || (this.menuNavCooldown === 0 && Math.abs(p1.moveY) > 0.5)) {
-        this.titleIndex = this.titleIndex === 0 ? 1 : 0;
+      if (p1.upPressed || (this.menuNavCooldown === 0 && p1.moveY < -0.5)) {
+        this.titleIndex = (this.titleIndex + 2) % 3;
+        this.menuNavCooldown = 14;
+        this.sound.playMenuBlip(false);
+      } else if (p1.downPressed || (this.menuNavCooldown === 0 && p1.moveY > 0.5)) {
+        this.titleIndex = (this.titleIndex + 1) % 3;
         this.menuNavCooldown = 14;
         this.sound.playMenuBlip(false);
       }
       if (p1.confirmPressed) {
         this.sound.playMenuBlip(true);
         if (this.titleIndex === 0) {
+          this.selectedStartStage = 1;
+          this.phase = 'select';
+          this.menuNavCooldown = 10;
+        } else if (this.titleIndex === 1) {
+          this.selectedStartStage = 2;
           this.phase = 'select';
           this.menuNavCooldown = 10;
         } else {
@@ -256,7 +351,8 @@ export class BadScandisGame {
       }
       if (p1.confirmPressed && this.menuNavCooldown === 0) {
         this.sound.playMenuBlip(true);
-        this.startStage1();
+        if (this.selectedStartStage === 2) this.startStage2(false);
+        else this.startStage1();
       }
       return;
     }
@@ -310,9 +406,13 @@ export class BadScandisGame {
       );
       if (result === 'clear') {
         this.totalStageScore += this.ebikeState.score;
-        this.phase = 'stage_clear';
-        this.menuNavCooldown = 30;
-        this.sound.playTheme('victory');
+        if (this.lastClearedStage === 1) {
+          this.startStage2(this.heroes.length > 0);
+        } else {
+          this.phase = 'stage_clear';
+          this.menuNavCooldown = 30;
+          this.sound.playTheme('victory');
+        }
       } else if (result === 'failed') {
         this.phase = 'game_over';
         this.menuNavCooldown = 30;
@@ -328,27 +428,29 @@ export class BadScandisGame {
     p1: ReturnType<InputManager['getInput']>,
     p2: ReturnType<InputManager['getInput']>
   ): void {
+    const isStage2 = this.phase === 'stage2';
     this.prevCameraX = this.cameraX;
     if (this.bannerTimer > 0) this.bannerTimer--;
 
-    // Periodic PNW storm lightning flash & rolling thunder!
-    if (this.stormFlash > 0) {
-      this.stormFlash = Math.max(0, this.stormFlash - 0.045);
-    }
-    this.stormTimer--;
-    if (this.stormTimer <= 0) {
-      this.stormFlash = 0.92;
-      this.stormTimer = 420 + Math.floor(Math.random() * 440);
-      this.sound.playThunder();
-    }
+    // Stage 1 Portland rainstorm lightning & ground splash rings (Stage 2 Long Island has coastal sunset wind & leaves!)
+    if (!isStage2) {
+      if (this.stormFlash > 0) {
+        this.stormFlash = Math.max(0, this.stormFlash - 0.045);
+      }
+      this.stormTimer--;
+      if (this.stormTimer <= 0) {
+        this.stormFlash = 0.92;
+        this.stormTimer = 420 + Math.floor(Math.random() * 440);
+        this.sound.playThunder();
+      }
 
-    // High-density PC wet-asphalt raindrop splash rings (220-pool zero-GC!)
-    for (let s = 0; s < 6; s++) {
-      this.vfx.spawnSplash(
-        this.cameraX + Math.random() * SCREEN_W,
-        LANE_MIN_Y + 6 + Math.random() * (LANE_MAX_Y - LANE_MIN_Y - 6),
-        3.5 + Math.random() * 3.0
-      );
+      for (let s = 0; s < 6; s++) {
+        this.vfx.spawnSplash(
+          this.cameraX + Math.random() * SCREEN_W,
+          LANE_MIN_Y + 6 + Math.random() * (LANE_MAX_Y - LANE_MIN_Y - 6),
+          3.5 + Math.random() * 3.0
+        );
+      }
     }
 
     const activeLock = this.locks.find((l) => l.active && !l.cleared);
@@ -361,7 +463,7 @@ export class BadScandisGame {
           this.bannerText = lock.bannerText;
           this.bannerTimer = 150;
           this.spawnLockWave(lock);
-          if (lock.id === 'lock_boss') this.sound.playTheme('boss');
+          if (lock.id === 'lock_boss' || lock.id === 'lock_boss_tony') this.sound.playTheme('boss');
           break;
         }
       }
@@ -431,8 +533,15 @@ export class BadScandisGame {
           activeLock.cleared = true;
           activeLock.active = false;
           if (activeLock.id === 'lock_boss') {
+            this.lastClearedStage = 1;
             this.stageClearDelay = 120;
             this.bannerText = 'SUB-ZERO CYCLIST DEFEATED! TO THE E-BIKE!';
+            this.bannerTimer = 120;
+            this.totalStageScore = this.heroes.reduce((sum, h) => sum + h.score, 0);
+          } else if (activeLock.id === 'lock_boss_tony') {
+            this.lastClearedStage = 2;
+            this.stageClearDelay = 120;
+            this.bannerText = 'BIG TONY DEFEATED! NEXT STOP: DENMARK!';
             this.bannerTimer = 120;
             this.totalStageScore = this.heroes.reduce((sum, h) => sum + h.score, 0);
           } else {
@@ -457,7 +566,13 @@ export class BadScandisGame {
     if (this.stageClearDelay > 0) {
       this.stageClearDelay--;
       if (this.stageClearDelay === 0) {
-        this.startEBikeJoust();
+        if (isStage2) {
+          this.phase = 'stage_clear';
+          this.menuNavCooldown = 30;
+          this.sound.playTheme('victory');
+        } else {
+          this.startEBikeJoust();
+        }
         return;
       }
     }
@@ -467,7 +582,7 @@ export class BadScandisGame {
       if (prop.flashFrames > 0) prop.flashFrames--;
     }
     this.updatePickups();
-    this.updateScooters();
+    if (!isStage2) this.updateScooters();
     this.vfx.update(() => this.sound.playShellClink());
 
     if (this.heroes.every((h) => h.action === 'ko')) {
@@ -622,7 +737,13 @@ export class BadScandisGame {
           } else if (item.kind === 'pink_donut') {
             h.score += 500;
             h.overdrive = Math.min(MAX_OVERDRIVE, h.overdrive + 30);
-            this.vfx.spawnText(item.x, item.y, 44, 'PINK DONUT +500 & OVR!', '#ff7eb9', 1.05);
+            this.vfx.spawnText(item.x, item.y, 44, 'PINK DONUT +500 & SP!', '#ff7eb9', 1.05);
+          } else if (item.kind === 'bec_roll') {
+            const heal = Math.round(h.maxHp * 0.35);
+            h.hp = Math.min(h.maxHp, h.hp + heal);
+            h.score += 400;
+            h.overdrive = Math.min(MAX_OVERDRIVE, h.overdrive + 25);
+            this.vfx.spawnText(item.x, item.y, 44, 'BACON EGG & CHEESE!', '#ffae42', 1.08);
           }
           this.pickups.splice(i, 1);
           break;
@@ -697,6 +818,7 @@ export class BadScandisGame {
     freezeFrames = 0
   ): void {
     if (enemy.state === 'dead') return;
+    const scaledDamage = Math.round(damage * (1 + (hero.evolutionTier - 1) * 0.15));
 
     if (enemy.shieldHp > 0) {
       if (breaksShield) {
@@ -708,7 +830,7 @@ export class BadScandisGame {
         this.shakeFrames = Math.max(this.shakeFrames, 8);
         this.shakeIntensity = Math.max(this.shakeIntensity, 4);
       } else {
-        enemy.shieldHp = Math.max(0, enemy.shieldHp - damage * 0.65);
+        enemy.shieldHp = Math.max(0, enemy.shieldHp - scaledDamage * 0.65);
         enemy.vx = knockbackX * 0.4;
         enemy.flashFrames = 4;
         this.playMappedSfx('hit');
@@ -717,16 +839,15 @@ export class BadScandisGame {
       }
     }
 
-    enemy.hp -= damage;
+    enemy.hp -= scaledDamage;
     enemy.flashFrames = 6;
     hero.comboCount++;
     hero.comboTimer = 110;
-    hero.overdrive = Math.min(MAX_OVERDRIVE, hero.overdrive + Math.max(3, Math.round(damage * 0.45)));
-    hero.score += Math.round(damage * (1 + hero.comboCount * 0.1));
+    hero.overdrive = Math.min(MAX_OVERDRIVE, hero.overdrive + Math.max(3, Math.round(scaledDamage * 0.45)));
+    hero.score += Math.round(scaledDamage * (1 + hero.comboCount * 0.1));
 
-    const isHeavy = damage >= 18 || launchZ > 0;
+    const isHeavy = scaledDamage >= 18 || launchZ > 0;
     this.playMappedSfx(isHeavy ? 'heavy' : 'hit');
-    // Localized 3-4 frame hit-stop on attacker & victim while rain/co-op stay buttery smooth!
     const freeze = isHeavy ? HITSTOP.HEAVY : HITSTOP.LIGHT;
     enemy.localHitStopFrames = Math.max(enemy.localHitStopFrames, freeze);
     hero.localHitStopFrames = Math.max(hero.localHitStopFrames, Math.max(1, freeze - 1));
@@ -738,7 +859,7 @@ export class BadScandisGame {
       enemy.x,
       enemy.y,
       82,
-      `${damage}`,
+      `${scaledDamage}`,
       isHeavy ? '#ffe066' : '#ffffff',
       isHeavy ? 1.1 : 0.92
     );
@@ -761,7 +882,8 @@ export class BadScandisGame {
       this.vfx.spawnParticles(enemy.x, enemy.y, 44, '#ff4d6d', 18, 4.8, true, 'spark');
       this.vfx.spawnText(enemy.x, enemy.y, 94, enemy.isBoss ? 'BOSS K.O.!!' : 'K.O.!', '#ff4d6d', 1.2);
       if (!enemy.isBoss && Math.random() < 0.24) {
-        this.spawnPickup(Math.random() < 0.6 ? 'tallboy' : 'pink_donut', enemy.x, enemy.y);
+        const snack = this.phase === 'stage2' ? 'bec_roll' : 'pink_donut';
+        this.spawnPickup(Math.random() < 0.55 ? 'tallboy' : snack, enemy.x, enemy.y);
       }
     } else if (launchZ > 0 && (!enemy.isBoss || launchZ > 6.2)) {
       enemy.state = 'knockdown';
@@ -944,18 +1066,22 @@ export class BadScandisGame {
     }
 
     const lights: LightSource[] = [];
+    const isStage2 = this.phase === 'stage2';
 
     if (this.phase === 'ebike_joust' && this.ebikeState) {
       renderEBikeJoust(ctx, this.ebikeState, this.projectiles, this.vfx.particles, alpha, this.tick, lights);
       this.actors.drawFloatingTexts(ctx, this.vfx.texts, 0);
       this.portland.drawForegroundAndLighting(ctx, 0, lights, false);
       ctx.restore();
-      // Unshaken safe-area E-Bike HUD!
       renderEBikeHud(ctx, this.ebikeState);
     } else {
-      // Layers 1-3: Sky (+ Storm Lightning), Burnside Brick, Textured Wet Asphalt & Masked Puddle Reflections
-      this.portland.drawBackground(ctx, renderCamX, this.tick, lights, this.stormFlash);
-      // PC-Class Real-Time Puddle Reflections of live heroes (real mirrored pixel-art!) & enemies!
+      // Layers 1-3: Locale-Specific Sky, Storefronts, Ground Plane & Puddles!
+      if (isStage2) {
+        this.longIsland.drawBackground(ctx, renderCamX, this.tick, lights);
+      } else {
+        this.portland.drawBackground(ctx, renderCamX, this.tick, lights, this.stormFlash);
+      }
+      // PC-Class Real-Time Puddle Reflections of live heroes & enemies!
       const reflectActors: Array<{
         x: number;
         y: number;
@@ -994,10 +1120,16 @@ export class BadScandisGame {
             this.sprites.drawEnemyMirroredReflection(rctx, e, sx, gy, gz, this.tick),
         });
       }
-      this.portland.drawActorPuddleReflections(ctx, renderCamX, reflectActors, this.tick);
-      // Ground impact craters/decals & raindrop splash rings
+      if (isStage2) {
+        this.longIsland.drawActorPuddleReflections(ctx, renderCamX, reflectActors, this.tick);
+      } else {
+        this.portland.drawActorPuddleReflections(ctx, renderCamX, reflectActors, this.tick);
+      }
+      // Ground impact craters/decals & Portland raindrop splash rings
       this.actors.drawDecals(ctx, this.vfx.decals, renderCamX);
-      this.portland.drawSplashRings(ctx, this.vfx.splashes, renderCamX);
+      if (!isStage2) {
+        this.portland.drawSplashRings(ctx, this.vfx.splashes, renderCamX);
+      }
 
       // Depth-sorted 2.5D entities
       type RenderEntry = { y: number; draw: () => void };
@@ -1045,15 +1177,26 @@ export class BadScandisGame {
       this.actors.drawShellCasings(ctx, this.vfx.shells, renderCamX);
       this.actors.drawParticles(ctx, this.vfx.particles, renderCamX);
 
-      // Layers 4-5: Additive 2D Neon/Combat Lights, 3-Speed Parallax Rain & Foreground Passing Poles!
-      this.portland.drawForegroundAndLighting(ctx, renderCamX, lights, true);
+      // Layers 4-5: Locale-Specific Weather (Portland Rain vs Long Island Coastal Wind & Autumn Leaves!)
+      if (isStage2) {
+        this.longIsland.drawForegroundAndWeather(ctx, renderCamX, lights, this.tick);
+      } else {
+        this.portland.drawForegroundAndLighting(ctx, renderCamX, lights, true);
+      }
       this.actors.drawFloatingTexts(ctx, this.vfx.texts, renderCamX);
 
       ctx.restore();
 
       // Unshaken Safe-Area Arcade HUD!
-      const zoneLabel =
-        this.cameraX < 1100
+      const zoneLabel = isStage2
+        ? this.cameraX < 1100
+          ? 'MERRICK STRIP MALL'
+          : this.cameraX < 2200
+            ? 'BAGEL ROW'
+            : this.cameraX < 3300
+              ? 'JONES BEACH BOARDWALK'
+              : "TONY'S PIZZERIA"
+        : this.cameraX < 1100
           ? 'BURNSIDE STREET'
           : this.cameraX < 2200
             ? 'FOOD CART PODS'
@@ -1076,7 +1219,9 @@ export class BadScandisGame {
         showGo,
         this.bannerText,
         this.bannerTimer,
-        this.tick
+        this.tick,
+        isStage2 ? 'STAGE 2: LONG ISLAND' : 'STAGE 1: PORTLAND',
+        isStage2 ? 'SUBURBAN FURY • LV2' : 'RAIN, COFFEE & CHAOS'
       );
     }
 
@@ -1093,15 +1238,22 @@ export class BadScandisGame {
         '#5ce1e6'
       );
     } else if (this.phase === 'stage_clear') {
+      const cleared2 = this.lastClearedStage === 2;
       this.hud.drawOverlayScreen(
         ctx,
-        'STAGE 1 CLEAR!',
-        'PORTLAND CONQUERED — E-BIKE JOUST COMPLETE',
+        cleared2 ? 'STAGE 2 CLEAR!' : 'STAGE 1 CLEAR!',
+        cleared2
+          ? 'LONG ISLAND CONQUERED — BIG TONY DEFEATED!'
+          : 'PORTLAND CONQUERED — E-BIKE JOUST COMPLETE',
         [
           `TOTAL ARCADE SCORE: ${this.totalStageScore}`,
-          'BOSS DEFEATED: THE SUB-ZERO CYCLIST',
-          'NEXT STOP: STAGE 2 — LONG ISLAND, NY ("SUBURBAN FURY")',
-          'Coming up: Tracksuit Goons, Seagulls & Big Tony "Two-Slices"!',
+          cleared2 ? 'BOSS DEFEATED: BIG TONY "TWO-SLICES"' : 'BOSS DEFEATED: THE SUB-ZERO CYCLIST',
+          cleared2
+            ? 'NEXT STOP: STAGE 3 — DENMARK ("THE SMORREBROD SHOWDOWN")'
+            : 'NEXT STOP: STAGE 2 — LONG ISLAND, NY ("SUBURBAN FURY")',
+          cleared2
+            ? 'Coming up: Tier 3 Storm-Forged Evolution & Baron Von Flatpack!'
+            : 'Coming up: Tracksuit Goons, Seagulls & Big Tony "Two-Slices"!',
         ],
         'PRESS ENTER / ATTACK TO RETURN TO TITLE',
         '#ffe066'

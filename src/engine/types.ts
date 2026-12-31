@@ -6,6 +6,7 @@ export type GamePhase =
   | 'title'
   | 'select'
   | 'stage1'
+  | 'stage2'
   | 'ebike_joust'
   | 'stage_clear'
   | 'game_over';
@@ -64,6 +65,10 @@ export interface HeroEntity {
   name: string;
   subtitle: string;
   isAI: boolean;
+  /** Altered Beast stage-by-stage evolution tier (1=Portland, 2=Long Island Runic Awakening, ..., 5=Asgardian Ascension) */
+  evolutionTier: 1 | 2 | 3 | 4 | 5;
+  /** Dramatic Altered Beast "POWER UP!" transformation timer */
+  powerUpAnimFrames: number;
   x: number;
   y: number;
   z: number;
@@ -113,7 +118,11 @@ export type EnemyKind =
   | 'hipster_ninja'
   | 'aggressive_barista'
   | 'unicycle_bruiser'
-  | 'subzero_cyclist';
+  | 'subzero_cyclist'
+  | 'tracksuit_goon'
+  | 'dive_seagull'
+  | 'bouncer_bruiser'
+  | 'big_tony';
 
 export type EnemyState =
   | 'spawn'
@@ -173,6 +182,7 @@ export type ProjectileKind =
   | 'latte_splash'
   | 'ninja_kunai'
   | 'cryo_shard'
+  | 'pizza_disc'
   | 'ebike_bolt'
   | 'drone_laser';
 
@@ -216,7 +226,7 @@ export interface DestructibleProp {
   loot: PickupKind | 'explosion' | null;
 }
 
-export type PickupKind = 'tallboy' | 'crowler' | 'growler' | 'pink_donut';
+export type PickupKind = 'tallboy' | 'crowler' | 'growler' | 'pink_donut' | 'bec_roll';
 
 export interface PickupItem {
   id: string;

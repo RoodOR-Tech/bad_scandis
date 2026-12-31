@@ -111,6 +111,77 @@ export function createEnemy(kind: EnemyKind, x: number, y: number): EnemyEntity 
     };
   }
 
+  if (kind === 'tracksuit_goon') {
+    return {
+      ...base,
+      id: nextUid('goon'),
+      kind,
+      name: 'TRACKSUIT GOON',
+      isBoss: false,
+      hp: 62,
+      displayHp: 62,
+      maxHp: 62,
+      shieldHp: 0,
+      maxShieldHp: 0,
+      aiCooldown: 18 + Math.floor(Math.random() * 20),
+      mounted: false,
+      scoreValue: 300,
+    };
+  }
+  if (kind === 'dive_seagull') {
+    return {
+      ...base,
+      id: nextUid('gull'),
+      kind,
+      name: 'BOARDWALK SEAGULL',
+      isBoss: false,
+      z: 56,
+      prevZ: 56,
+      hp: 42,
+      displayHp: 42,
+      maxHp: 42,
+      shieldHp: 0,
+      maxShieldHp: 0,
+      aiCooldown: 24 + Math.floor(Math.random() * 22),
+      mounted: false,
+      scoreValue: 275,
+    };
+  }
+  if (kind === 'bouncer_bruiser') {
+    return {
+      ...base,
+      id: nextUid('bouncer'),
+      kind,
+      name: 'SECURITY ENFORCER',
+      isBoss: false,
+      hp: 108,
+      displayHp: 108,
+      maxHp: 108,
+      shieldHp: 20,
+      maxShieldHp: 20,
+      aiCooldown: 30,
+      mounted: false,
+      scoreValue: 550,
+    };
+  }
+  if (kind === 'big_tony') {
+    return {
+      ...base,
+      id: nextUid('boss_tony'),
+      kind: 'big_tony',
+      name: 'BIG TONY "TWO-SLICES"',
+      isBoss: true,
+      hp: 460,
+      displayHp: 460,
+      maxHp: 460,
+      shieldHp: 0,
+      maxShieldHp: 0,
+      aiCooldown: 44,
+      mounted: false,
+      scoreValue: 4500,
+    };
+  }
+
   return {
     ...base,
     id: nextUid('boss_cyclist'),
@@ -177,13 +248,25 @@ export function updateEnemy(
     enemy.stateFrame = 0;
     enemy.stateDuration = 40;
     cb.playSound('riff');
-    cb.spawnText(enemy.x, enemy.y, 114, 'SUB-ZERO OVERDRIVE!', '#ff4d94', 1.3);
-    cb.spawnParticles(enemy.x, enemy.y, 50, '#ff4d94', 28, 5.4, true, 'frost');
-    cb.spawnEnemy('hipster_ninja', cameraMinX + 20, 236);
-    cb.spawnEnemy('hipster_ninja', cameraMaxX - 20, 310);
+    if (enemy.kind === 'big_tony') {
+      cb.spawnText(enemy.x, enemy.y, 118, 'EXTRA CHEESE OVERDRIVE!', '#ff7b47', 1.3);
+      cb.spawnParticles(enemy.x, enemy.y, 54, '#ff7b47', 30, 5.6, true, 'spark');
+      cb.spawnEnemy('tracksuit_goon', cameraMinX + 20, 236);
+      cb.spawnEnemy('dive_seagull', cameraMaxX - 20, 298);
+    } else {
+      cb.spawnText(enemy.x, enemy.y, 114, 'SUB-ZERO OVERDRIVE!', '#ff4d94', 1.3);
+      cb.spawnParticles(enemy.x, enemy.y, 50, '#ff4d94', 28, 5.4, true, 'frost');
+      cb.spawnEnemy('hipster_ninja', cameraMinX + 20, 236);
+      cb.spawnEnemy('hipster_ninja', cameraMaxX - 20, 310);
+    }
   }
 
-  if (enemy.z > 0 || enemy.vz !== 0) {
+  // Gravity applies to grounded enemies (or knocked-down seagulls)
+  const flyingGull =
+    enemy.kind === 'dive_seagull' &&
+    enemy.state !== 'knockdown' &&
+    enemy.state !== 'hurt';
+  if (!flyingGull && (enemy.z > 0 || enemy.vz !== 0)) {
     enemy.vz -= GRAVITY;
     enemy.z += enemy.vz;
     if (enemy.z <= 0) {
@@ -247,15 +330,23 @@ export function updateEnemy(
     updateSubZeroBoss(enemy, target, aliveHeroes, cameraMinX, cameraMaxX, cb);
     return;
   }
+  if (enemy.kind === 'big_tony') {
+    updateBigTonyBoss(enemy, target, aliveHeroes, cameraMinX, cameraMaxX, cb);
+    return;
+  }
+  if (enemy.kind === 'dive_seagull') {
+    updateDiveSeagull(enemy, target, aliveHeroes, cameraMinX, cameraMaxX, cb);
+    return;
+  }
 
   if (enemy.state === 'windup') {
     enemy.stateFrame++;
     if (enemy.stateFrame >= enemy.stateDuration) {
-      if (enemy.kind === 'unicycle_bruiser' && enemy.mounted) {
+      if ((enemy.kind === 'unicycle_bruiser' && enemy.mounted) || enemy.kind === 'bouncer_bruiser') {
         enemy.state = 'charge';
         enemy.stateFrame = 0;
-        enemy.stateDuration = 34;
-        enemy.vx = enemy.facing * 6.8;
+        enemy.stateDuration = 32;
+        enemy.vx = enemy.facing * (enemy.kind === 'bouncer_bruiser' ? 6.2 : 6.8);
         enemy.hitDone = false;
       } else {
         enemy.state = 'attack';
@@ -368,9 +459,13 @@ export function updateEnemy(
   const speed =
     enemy.kind === 'hipster_ninja'
       ? 2.55
-      : enemy.kind === 'unicycle_bruiser' && enemy.mounted
-        ? 2.3
-        : 1.8;
+      : enemy.kind === 'tracksuit_goon'
+        ? 2.35
+        : enemy.kind === 'unicycle_bruiser' && enemy.mounted
+          ? 2.3
+          : enemy.kind === 'bouncer_bruiser'
+            ? 1.75
+            : 1.8;
 
   const stopDist = enemy.kind === 'aggressive_barista' ? 58 : 44;
   if (Math.abs(dx) > stopDist) enemy.x += Math.sign(dx) * speed;
@@ -382,7 +477,10 @@ export function updateEnemy(
       (enemy.kind === 'aggressive_barista' || enemy.kind === 'hipster_ninja') &&
       Math.abs(dx) < 235 &&
       Math.abs(dx) > 86;
-    const canCharge = enemy.kind === 'unicycle_bruiser' && enemy.mounted && Math.abs(dx) < 250;
+    const canCharge =
+      ((enemy.kind === 'unicycle_bruiser' && enemy.mounted) || enemy.kind === 'bouncer_bruiser') &&
+      Math.abs(dx) < 245 &&
+      Math.abs(dx) > 74;
 
     if (canMelee || canRanged || canCharge) {
       enemy.state = 'windup';
@@ -392,6 +490,197 @@ export function updateEnemy(
   }
 
   clampEnemyBounds(enemy, cameraMinX - 64, cameraMaxX + 64);
+}
+
+function updateDiveSeagull(
+  gull: EnemyEntity,
+  target: HeroEntity,
+  heroes: HeroEntity[],
+  cameraMinX: number,
+  cameraMaxX: number,
+  cb: EnemyCallbacks
+): void {
+  const dx = target.x - gull.x;
+  const dy = target.y - gull.y;
+
+  if (gull.state === 'windup') {
+    gull.stateFrame++;
+    gull.z += (68 - gull.z) * 0.14;
+    if (gull.stateFrame >= gull.stateDuration) {
+      gull.state = 'charge';
+      gull.stateFrame = 0;
+      gull.stateDuration = 28;
+      gull.vx = gull.facing * 7.2;
+      gull.hitDone = false;
+      cb.spawnText(gull.x, gull.y, gull.z + 34, 'SQUAWK!', '#ffe066', 0.85);
+    }
+    return;
+  }
+
+  if (gull.state === 'charge') {
+    gull.stateFrame++;
+    gull.x += gull.vx;
+    const prog = gull.stateFrame / Math.max(1, gull.stateDuration);
+    // Swoop down to player chest height mid-dive, then climb back up!
+    gull.z = Math.max(10, 62 - Math.sin(prog * Math.PI) * 52);
+    if (!gull.hitDone && gull.z < 36) {
+      for (const h of heroes) {
+        if (Math.abs(h.x - gull.x) < 34 && Math.abs(h.y - gull.y) < HIT_DEPTH_TOLERANCE) {
+          cb.damageHero(h, 11, gull.facing * 4.4, false);
+          gull.hitDone = true;
+        }
+      }
+    }
+    if (gull.stateFrame >= gull.stateDuration) {
+      gull.state = 'approach';
+      gull.vx = 0;
+      gull.aiCooldown = 44;
+    }
+    clampEnemyBounds(gull, cameraMinX - 24, cameraMaxX + 24);
+    return;
+  }
+
+  // Hover smoothly above lane and line up diagonal dive-bombs!
+  gull.facing = dx >= 0 ? 1 : -1;
+  gull.z += (54 + Math.sin(gull.x * 0.05) * 6 - gull.z) * 0.12;
+  const targetDist = 115;
+  if (Math.abs(dx) > targetDist) gull.x += Math.sign(dx) * 2.8;
+  else if (Math.abs(dx) < 75) gull.x -= Math.sign(dx || 1) * 1.9;
+  if (Math.abs(dy) > 8) gull.y += Math.sign(dy) * 2.1;
+
+  if (gull.aiCooldown === 0 && Math.abs(dy) < 22 && Math.abs(dx) < 210) {
+    gull.state = 'windup';
+    gull.stateFrame = 0;
+    gull.stateDuration = 18;
+  }
+  clampEnemyBounds(gull, cameraMinX - 48, cameraMaxX + 48);
+}
+
+function updateBigTonyBoss(
+  boss: EnemyEntity,
+  target: HeroEntity,
+  heroes: HeroEntity[],
+  cameraMinX: number,
+  cameraMaxX: number,
+  cb: EnemyCallbacks
+): void {
+  const dx = target.x - boss.x;
+  const dy = target.y - boss.y;
+  const speedMult = boss.phase === 2 ? 1.26 : 1.0;
+
+  if (boss.state === 'windup') {
+    boss.stateFrame++;
+    if (boss.stateFrame >= boss.stateDuration) {
+      const pattern = boss.attackPattern % 3;
+      boss.attackPattern++;
+      boss.hitDone = false;
+
+      if (pattern === 0) {
+        // Pattern 0: FLAMING PIZZA PEEL SWEEPING CLEAVE!
+        boss.state = 'charge';
+        boss.stateFrame = 0;
+        boss.stateDuration = 28;
+        boss.vx = boss.facing * (7.2 * speedMult);
+        cb.spawnText(boss.x, boss.y, 114, 'FLAMING PEEL!', '#ff7b47', 1.1);
+      } else if (pattern === 1) {
+        // Pattern 1: TWO-SLICES EXPRESS — blazing spinning pepperoni pizza discs!
+        boss.state = 'attack';
+        boss.stateFrame = 0;
+        boss.stateDuration = 28;
+        cb.spawnText(boss.x, boss.y, 114, 'TWO-SLICES EXPRESS!', '#ffe066', 1.1);
+        const spreads = boss.phase === 2 ? [-1, 0, 1] : [-0.6, 0.6];
+        spreads.forEach((spread) => {
+          const sx = boss.x + boss.facing * 32;
+          cb.spawnProjectile({
+            id: nextUid('pizza'),
+            kind: 'pizza_disc',
+            owner: 'enemy',
+            ownerId: boss.id,
+            x: sx,
+            y: boss.y,
+            z: 52,
+            prevX: sx,
+            prevY: boss.y,
+            prevZ: 52,
+            vx: boss.facing * (7.2 * speedMult),
+            vy: spread * 1.6,
+            vz: 0,
+            radius: 16,
+            damage: 14,
+            piercing: false,
+            breaksShield: false,
+            knockdown: false,
+            life: 84,
+            maxLife: 84,
+            hitIds: new Set(),
+            spinAngle: 0,
+          });
+        });
+        cb.playSound('keg' as 'heavy');
+      } else {
+        // Pattern 2: BRICK-OVEN SHOCKWAVE SLAM!
+        boss.state = 'special';
+        boss.stateFrame = 0;
+        boss.stateDuration = 34;
+        cb.playSound('suplex');
+        cb.spawnText(boss.x, boss.y, 118, 'BRICK OVEN BLAST!', '#ff595e', 1.18);
+        cb.spawnParticles(boss.x, boss.y, 44, '#ff7b47', 28, 5.6, true, 'spark');
+        for (const h of heroes) {
+          if (Math.abs(h.x - boss.x) < 112 && Math.abs(h.y - boss.y) < 48) {
+            cb.damageHero(h, 17, Math.sign(h.x - boss.x || 1) * 6.4, true);
+          }
+        }
+      }
+    }
+    return;
+  }
+
+  if (boss.state === 'charge') {
+    boss.stateFrame++;
+    boss.x += boss.vx;
+    boss.vx *= 0.94;
+    if (boss.stateFrame % 3 === 0) {
+      cb.spawnParticles(boss.x + boss.facing * 26, boss.y, 38, '#ff7b47', 4, 2.8, true, 'spark');
+    }
+    if (!boss.hitDone && boss.stateFrame >= 6 && boss.stateFrame <= 20) {
+      for (const h of heroes) {
+        if (Math.abs(h.x - (boss.x + boss.facing * 32)) < 54 && Math.abs(h.y - boss.y) < HIT_DEPTH_TOLERANCE + 6) {
+          cb.damageHero(h, 18, boss.facing * 6.8, true);
+          boss.hitDone = true;
+        }
+      }
+    }
+    if (boss.stateFrame >= boss.stateDuration) {
+      boss.state = 'approach';
+      boss.vx = 0;
+      boss.aiCooldown = boss.phase === 2 ? 30 : 46;
+    }
+    clampEnemyBounds(boss, cameraMinX + 24, cameraMaxX - 24);
+    return;
+  }
+
+  if (boss.state === 'attack' || boss.state === 'special') {
+    boss.stateFrame++;
+    if (boss.stateFrame >= boss.stateDuration) {
+      boss.state = 'approach';
+      boss.aiCooldown = boss.phase === 2 ? 30 : 46;
+    }
+    return;
+  }
+
+  boss.facing = dx >= 0 ? 1 : -1;
+  const moveSpd = 2.1 * speedMult;
+  if (Math.abs(dx) > 96) boss.x += Math.sign(dx) * moveSpd;
+  else if (Math.abs(dx) < 58) boss.x -= Math.sign(dx || 1) * (moveSpd * 0.6);
+  if (Math.abs(dy) > 10) boss.y += Math.sign(dy) * (moveSpd * 0.8);
+
+  if (boss.aiCooldown === 0 && Math.abs(dy) < 28) {
+    boss.state = 'windup';
+    boss.stateFrame = 0;
+    boss.stateDuration = boss.phase === 2 ? 18 : 26;
+  }
+
+  clampEnemyBounds(boss, cameraMinX + 24, cameraMaxX - 24);
 }
 
 function updateSubZeroBoss(

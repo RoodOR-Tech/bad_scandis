@@ -74,7 +74,18 @@ Both heroes share a complete **hand-to-hand street brawling core** (4-hit punch/
 | **Overdrive (`O`/`Space` — 100 SP)** | **Huginn & Muninn:** Two animated pixel-ravens orbit and auto-zap flankers. | **Jörmungandr Lariat:** Lightning-wreathed spinning clothesline hurricane clearing the lane. |
 
 * **Idle Flair:** Player 1 twirls his blaster and taps his foot after 2.5 s idle; **El Monstro** tunes his War-Axe Guitar or crushes a craft beer tallboy on his forehead.
-* **Pickups:** Smashing wood-grain beer crates, glowing arcade cabinets, and dented trash cans yields **tallboys / crowlers / growlers** (health) and regional snacks such as **pink donut boxes** (bonus score + Special Energy boost).
+* **Pickups:** Smashing wood-grain beer crates, glowing arcade cabinets, and dented trash cans yields **tallboys / crowlers / growlers** (health) and regional snacks such as **pink donut boxes** (Portland) or **bacon-egg-and-cheese rolls** (Long Island).
+
+### 3.1 *Altered Beast* Stage-by-Stage Character Evolution (Tiers 1 → 5)
+In the spirit of Sega's *Altered Beast*, both **Odin's Marksman** and **El Monstro** visibly grow **larger, more muscular, and more intimidating** at the start of every major city (`"POWER UP!"` transformation sequence), unlocking both evolved painted pixel-art atlases and escalating combat power:
+
+| Stage / Locale | Weather & Lighting | Locale-Exclusive Enemy Roster & Boss | Evolution Tier & Visual Transformation | Gameplay Power Buff |
+| :--- | :--- | :--- | :--- | :--- |
+| **1. Portland, OR** (*Rain, Coffee & Chaos*) | Pouring 3-speed twilight rain, storm lightning, neon reflections in wet asphalt | Hipster Ninja Punk, Aggressive Barista, Unicycle Bruiser • Boss: **The Sub-Zero Cyclist** | **Tier 1: Street Brawlers** — Baseline grounded street gear (olive jacket & retro blasters / crimson biker vest & War-Axe Guitar). | Baseline (`1.00×` DMG, `100` Max HP) |
+| **2. Long Island, NY** (*Suburban Fury*) | Golden-violet coastal sunset, swirling ocean wind gusts, autumn leaves, warm pizzeria/boardwalk neon | Tracksuit Goon, Boardwalk Dive-Bomb Seagull, Club Security Enforcer • Boss: **Big Tony "Two-Slices"** | **Tier 2: Runic Awakening** — Noticeably broader/taller stature (`+7%` frame), glowing golden eyes & obsidian-gold rune-etched jacket/blasters (Odin); blazing cyan lightning eyes, storm-forged vest & electrified forearms/War-Axe Guitar (El Monstro) + pulsing Norse aura. | **`1.15×` DMG**, **`120` Max HP**, `+15%` SP regen, dash afterimages |
+| **3. Denmark** (*The Smørrebrød Showdown*) | Crisp Nordic dusk sleet & drifting canal fog, warm Nyhavn lanterns | Minimalist Street Thug, Viking Cosplayer, Hygge Assassin • Boss: **Baron Von Flatpack** | **Tier 3: Storm-Forged Einherjar** — Pauldron armor plates, flowing tattered Norse cape accents, crackling dual energy trails. | **`1.30×` DMG**, **`135` Max HP**, heavier hit-stop & shockwaves |
+| **4. Germany** (*Autobahn & Iron*) | Industrial neon fog, pulsing club strobes & Autobahn sparks | Techno Bouncer, Leather Biker, Efficiency Drone • Boss: **Mecha-Klaus** | **Tier 4: Berserker Iron** — Heavy runic battle-plate gauntlets, roaring aura flares, hyper-charged charge weapons. | **`1.45×` DMG**, **`150` Max HP**, faster charge (`0.45 s`) |
+| **5. Barcelona, Spain** (*The Final Tapas*) | Blazing Mediterranean sunrise golden-hour rays & rooftop embers | Elite Syndicate Guards, Rooftop Enforcers, Bureaucracy Drones • Final Boss: **The Grand Bureaucratic Mastermind** | **Tier 5: Full Asgardian Ascension** — Maximum *Altered Beast* mythic stature, radiant Bifrost/thunder god-form aura, full mythic weapons. | **`1.65×` DMG**, **`170` Max HP**, extended Overdrive duration |
 
 ---
 
