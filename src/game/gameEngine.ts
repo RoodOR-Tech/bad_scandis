@@ -955,7 +955,7 @@ export class BadScandisGame {
     } else {
       // Layers 1-3: Sky (+ Storm Lightning), Burnside Brick, Textured Wet Asphalt & Masked Puddle Reflections
       this.portland.drawBackground(ctx, renderCamX, this.tick, lights, this.stormFlash);
-      // PC-Class Real-Time Puddle Reflections of live heroes & enemies!
+      // PC-Class Real-Time Puddle Reflections of live heroes (real mirrored pixel-art!) & enemies!
       const reflectActors: Array<{
         x: number;
         y: number;
@@ -964,6 +964,7 @@ export class BadScandisGame {
         accent: string;
         width: number;
         height: number;
+        drawMirrored?: (ctx: CanvasRenderingContext2D, sx: number, groundY: number, z: number) => boolean;
       }> = [];
       for (const h of this.heroes) {
         if (h.action === 'ko') continue;
@@ -974,7 +975,9 @@ export class BadScandisGame {
           color: h.heroId === 'odin' ? '#4e5e2e' : '#7a1c2d',
           accent: h.heroId === 'odin' ? '#e8682c' : '#5ce1e6',
           width: 24,
-          height: 88,
+          height: 92,
+          drawMirrored: (rctx, sx, gy, gz) =>
+            this.sprites.drawHeroMirroredReflection(rctx, h, sx, gy, gz, this.tick),
         });
       }
       for (const e of this.enemies) {

@@ -716,22 +716,32 @@ export class PortlandRenderer {
 
   /**
    * PC-Class Real-Time Wet Puddle Reflection Pass for live heroes & enemies!
-   * Clips strictly to organic asphalt puddles and draws vertically mirrored, ripple-shimmered actor reflections.
+   * Clips strictly to organic asphalt puddles and draws vertically mirrored, ripple-shimmered
+   * painted pixel-art hero sprites (and stylized reflections for enemies).
    */
   public drawActorPuddleReflections(
     ctx: CanvasRenderingContext2D,
     cameraX: number,
-    actors: Array<{ x: number; y: number; z: number; color: string; accent: string; width: number; height: number }>,
+    actors: Array<{
+      x: number;
+      y: number;
+      z: number;
+      color: string;
+      accent: string;
+      width: number;
+      height: number;
+      drawMirrored?: (ctx: CanvasRenderingContext2D, sx: number, groundY: number, z: number) => boolean;
+    }>,
     tick: number
   ): void {
     for (const p of this.puddles) {
       const psx = Math.round(p.wx - cameraX);
-      if (psx + p.rx < -20 || psx - p.rx > SCREEN_W + 20) continue;
+      if (psx + p.rx < -24 || psx - p.rx > SCREEN_W + 24) continue;
 
       // Fast reject if no actor is near this puddle
       let hasNear = false;
       for (const a of actors) {
-        if (Math.abs(a.x - p.wx) < p.rx + 28 && Math.abs(a.y - p.y) < p.ry + 42) {
+        if (Math.abs(a.x - p.wx) < p.rx + 36 && Math.abs(a.y - p.y) < p.ry + 48) {
           hasNear = true;
           break;
         }
@@ -745,8 +755,11 @@ export class PortlandRenderer {
       ctx.clip();
 
       for (const a of actors) {
-        if (Math.abs(a.x - p.wx) > p.rx + 28 || Math.abs(a.y - p.y) > p.ry + 42) continue;
+        if (Math.abs(a.x - p.wx) > p.rx + 36 || Math.abs(a.y - p.y) > p.ry + 48) continue;
         const ax = Math.round(a.x - cameraX);
+        if (a.drawMirrored && a.drawMirrored(ctx, ax, a.y, a.z)) {
+          continue;
+        }
         const topY = Math.round(a.y + a.z * 0.35);
         const strips = 6;
         const refH = Math.round(a.height * 0.42);

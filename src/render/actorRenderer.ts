@@ -123,6 +123,210 @@ export class ActorRenderer {
     return best > 0.08 ? col : null;
   }
 
+  private drawLariatVfx(
+    ctx: CanvasRenderingContext2D,
+    wx: number,
+    sx: number,
+    sy: number,
+    tick: number,
+    lights: LightSource[]
+  ): void {
+    ctx.save();
+    const spin = tick * 0.65;
+    ctx.strokeStyle = '#6cf0ff';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.ellipse(sx, sy - 46, 56, 18, 0, spin, spin + Math.PI * 1.35);
+    ctx.stroke();
+    ctx.strokeStyle = '#ffe966';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(sx, sy - 54, 46, 14, 0, -spin, -spin + Math.PI * 1.3);
+    ctx.stroke();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.5;
+    for (let b = 0; b < 3; b++) {
+      const a0 = spin + b * 2.1;
+      const lx = sx + Math.cos(a0) * 44;
+      const ly = sy - 48 + Math.sin(a0) * 14;
+      ctx.beginPath();
+      ctx.moveTo(sx, sy - 46);
+      ctx.lineTo((sx + lx) / 2 + ((tick + b) % 5) - 2, (sy - 46 + ly) / 2 - 5);
+      ctx.lineTo(lx, ly);
+      ctx.stroke();
+    }
+    ctx.restore();
+    lights.push({ x: wx, y: sy - 46, radius: 112, color: '#5ce1e6', intensity: 0.48 });
+  }
+
+  private drawRavensVfx(
+    ctx: CanvasRenderingContext2D,
+    hero: HeroEntity,
+    wx: number,
+    sx: number,
+    sy: number,
+    tick: number,
+    lights: LightSource[]
+  ): void {
+    for (let r = 0; r < 2; r++) {
+      const ang = hero.ravenAngle + r * Math.PI;
+      const rx = Math.round(sx + Math.cos(ang) * 48);
+      const ry = Math.round(sy - 64 + Math.sin(ang) * 16);
+      const wingFrame = Math.floor((tick + r * 4) / 4) % 4;
+      const wingY = [-7, -2, 4, -1][wingFrame];
+      ctx.save();
+      ctx.fillStyle = '#0d101c';
+      ctx.fillRect(rx - 7, ry - 4, 14, 7);
+      ctx.fillStyle = '#242b42';
+      ctx.fillRect(rx - 5, ry - 3, 10, 4);
+      ctx.fillStyle = '#151929';
+      ctx.fillRect(rx - 14, ry + wingY, 9, 4);
+      ctx.fillRect(rx + 5, ry + wingY, 9, 4);
+      ctx.fillStyle = '#f5c242';
+      ctx.fillRect(rx - 14, ry + wingY, 9, 1);
+      ctx.fillRect(rx + 5, ry + wingY, 9, 1);
+      ctx.fillStyle = '#ffe066';
+      ctx.fillRect(rx + 7, ry - 2, 4, 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(rx + 3, ry - 3, 2, 2);
+      ctx.restore();
+      lights.push({ x: wx + Math.cos(ang) * 48, y: ry, radius: 44, color: '#f5c242', intensity: 0.36 });
+    }
+  }
+
+  /**
+   * Crisp arcade combat smears, muzzle bursts, rune rings, and Overdrive VFX layered
+   * directly onto the painted Hi-Bit sprites for maximum Streets-of-Rage-4 impact feel!
+   */
+  private drawHeroSpriteCombatVfx(
+    ctx: CanvasRenderingContext2D,
+    hero: HeroEntity,
+    wx: number,
+    sx: number,
+    sy: number,
+    tick: number,
+    lights: LightSource[]
+  ): void {
+    const isOdin = hero.heroId === 'odin';
+    const f = hero.facing;
+
+    // Overdrive aura VFX
+    if (hero.lariatTimer > 0) {
+      this.drawLariatVfx(ctx, wx, sx, sy, tick, lights);
+    }
+    if (hero.ravensTimer > 0) {
+      this.drawRavensVfx(ctx, hero, wx, sx, sy, tick, lights);
+    }
+
+    ctx.save();
+    ctx.translate(Math.round(sx), Math.round(sy));
+    ctx.scale(f, 1);
+
+    // 1. Hand-to-hand kick & finisher kinetic smear trails!
+    if (
+      (hero.action === 'attack3' && hero.actionFrame >= 3 && hero.actionFrame <= 9) ||
+      (isOdin && hero.action === 'attack4' && hero.actionFrame >= 3 && hero.actionFrame <= 12)
+    ) {
+      const high = isOdin && hero.action === 'attack4';
+      ctx.strokeStyle = high ? '#ffe066' : '#5ce1e6';
+      ctx.lineWidth = high ? 4 : 3;
+      ctx.globalAlpha = 0.78;
+      ctx.beginPath();
+      ctx.arc(8, high ? -52 : -44, high ? 42 : 34, -0.75, 0.45);
+      ctx.stroke();
+    } else if (!isOdin && hero.action === 'attack4' && hero.actionFrame >= 5 && hero.actionFrame <= 12) {
+      // El Monstro Overhead Hammerfist slam arc!
+      ctx.strokeStyle = '#ffe066';
+      ctx.lineWidth = 6;
+      ctx.globalAlpha = 0.82;
+      ctx.beginPath();
+      ctx.arc(16, -54, 40, -1.65, 0.75);
+      ctx.stroke();
+    }
+
+    // 2. Hold-to-Charge Signature Weapon Skill VFX!
+    if (hero.action === 'charge_attack') {
+      if (isOdin) {
+        const firingBurst =
+          Math.abs(hero.actionFrame - 4) <= 2 ||
+          Math.abs(hero.actionFrame - 9) <= 2 ||
+          Math.abs(hero.actionFrame - 14) <= 2;
+        if (firingBurst) {
+          const fx = 42;
+          const fy = -63;
+          ctx.fillStyle = '#5ce1e6';
+          ctx.beginPath();
+          ctx.moveTo(fx - 2, fy);
+          ctx.lineTo(fx + 22, fy - 8);
+          ctx.lineTo(fx + 12, fy);
+          ctx.lineTo(fx + 22, fy + 8);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(fx, fy - 3, 11, 6);
+          lights.push({ x: wx + f * 44, y: sy - 63, radius: 82, color: '#5ce1e6', intensity: 0.52 });
+        }
+      } else if (hero.actionFrame >= 4 && hero.actionFrame <= 14) {
+        // El Monstro Thunder-Axe Guitar Cleave glowing cyan & gold crescent!
+        ctx.strokeStyle = '#5ce1e6';
+        ctx.lineWidth = 11;
+        ctx.globalAlpha = 0.86;
+        ctx.beginPath();
+        ctx.arc(18, -56, 56, -1.8, 0.95);
+        ctx.stroke();
+        ctx.strokeStyle = '#ffe066';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(18, -56, 59, -1.6, 0.85);
+        ctx.stroke();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(18, -56, 54, -1.4, 0.7);
+        ctx.stroke();
+        lights.push({ x: wx + f * 38, y: sy - 54, radius: 118, color: '#5ce1e6', intensity: 0.58 });
+      }
+    }
+
+    // 3. Odin Gungnir's Golden Rune Railgun Muzzle + Spinning Elder Futhark Rune Ring!
+    if (isOdin && hero.action === 'fwd_special' && hero.actionFrame >= 2 && hero.actionFrame <= 11) {
+      const fx = 46;
+      const fy = -58;
+      ctx.fillStyle = '#ffe066';
+      ctx.beginPath();
+      ctx.moveTo(fx - 4, fy);
+      ctx.lineTo(fx + 32, fy - 12);
+      ctx.lineTo(fx + 18, fy);
+      ctx.lineTo(fx + 32, fy + 12);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(fx, fy - 4, 16, 8);
+      ctx.strokeStyle = '#ffe066';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.ellipse(fx + 4, fy, 8, 18 + hero.actionFrame * 1.4, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      lights.push({ x: wx + f * 50, y: sy - 58, radius: 126, color: '#f5c242', intensity: 0.65 });
+    }
+
+    // 4. Odin Bifröst Warp Prismatic Energy Flash!
+    if (isOdin && hero.action === 'def_special' && hero.actionFrame < 12) {
+      const colors = ['#ff4d8d', '#ffe066', '#5ce1e6'];
+      for (let i = 0; i < 3; i++) {
+        ctx.strokeStyle = colors[i];
+        ctx.lineWidth = 2;
+        ctx.globalAlpha = 0.72 * (1 - hero.actionFrame / 12);
+        ctx.beginPath();
+        ctx.ellipse(0, -34, 24 + i * 8 + hero.actionFrame * 2, 12 + i * 5, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      lights.push({ x: wx, y: sy - 34, radius: 96, color: '#5ce1e6', intensity: 0.45 });
+    }
+
+    ctx.restore();
+  }
+
   public drawHero(
     ctx: CanvasRenderingContext2D,
     hero: HeroEntity,
@@ -170,22 +374,82 @@ export class ActorRenderer {
     tick: number,
     lights: LightSource[]
   ): void {
+    const isOdin = hero.heroId === 'odin';
+    const flash = hero.flashFrames > 0;
+
+    // Subtle fading P1/P2 overhead micro-chevron right after spawn (replaces foot oval!)
+    if (hero.spawnBadgeFrames > 0) {
+      const a = Math.min(1, hero.spawnBadgeFrames / 30);
+      ctx.save();
+      ctx.globalAlpha = a;
+      ctx.fillStyle = hero.slot === 0 ? '#ffe066' : '#5ce1e6';
+      ctx.font = 'bold 8px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(hero.isAI ? 'AI' : `P${hero.slot + 1}`, sx, sy - 102);
+      ctx.beginPath();
+      ctx.moveTo(sx - 4, sy - 99);
+      ctx.lineTo(sx + 4, sy - 99);
+      ctx.lineTo(sx, sy - 94);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Hold-to-Charge Norse Aura & compact overhead charge indicator!
+    if (hero.chargeFrames > 8) {
+      const chargePct = Math.min(1, hero.chargeFrames / 36);
+      const cCol = isOdin ? '#ffe066' : '#5ce1e6';
+      ctx.save();
+      const pulse = hero.chargeReady ? 0.48 + Math.sin(tick * 0.55) * 0.25 : 0.24 * chargePct;
+      ctx.strokeStyle = hero.chargeReady && Math.floor(tick / 4) % 2 === 0 ? '#ffffff' : cCol;
+      ctx.lineWidth = hero.chargeReady ? 2.5 : 1.5;
+      ctx.globalAlpha = pulse;
+      ctx.beginPath();
+      ctx.ellipse(sx, sy - 46, 26 + chargePct * 9, 44 + chargePct * 6, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      const cw = 36;
+      const cx = sx - cw / 2;
+      const cy = sy - 108;
+      ctx.globalAlpha = 0.92;
+      ctx.fillStyle = '#090c14';
+      ctx.fillRect(cx - 1, cy - 1, cw + 2, 6);
+      ctx.fillStyle = hero.chargeReady && Math.floor(tick / 4) % 2 === 0 ? '#ffffff' : cCol;
+      ctx.fillRect(cx, cy, Math.round(cw * chargePct), 4);
+      ctx.restore();
+      if (hero.chargeReady) {
+        lights.push({ x: wx, y: sy - 46, radius: 78, color: cCol, intensity: 0.38 });
+      }
+    }
+
+    // Fimbulwinter Riff frost shockwave ground ring (drawn underneath El Monstro's kneeling shred!)
+    if (!isOdin && hero.action === 'def_special') {
+      const prog = hero.actionFrame / Math.max(1, hero.actionDuration);
+      ctx.save();
+      ctx.strokeStyle = '#9ff7ff';
+      ctx.lineWidth = 4;
+      ctx.globalAlpha = 1 - prog;
+      ctx.beginPath();
+      ctx.ellipse(sx, sy - 12, 28 + prog * 110, 11 + prog * 42, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(sx, sy - 14, 20 + prog * 88, 8 + prog * 30, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+      lights.push({ x: wx, y: sy - 24, radius: 140, color: '#6cf0ff', intensity: 0.54 * (1 - prog) });
+    }
+
+    // === PRIMARY RENDERER: PACKED 19-FRAME PAINTED HI-BIT SPRITE ATLAS ===
     if (
-      this.sprites.drawIfRegistered(
-        ctx,
-        hero.heroId,
-        hero.action,
-        tick,
-        sx,
-        sy,
-        hero.facing
-      )
+      this.sprites.drawHeroAtlas(ctx, hero, sx, sy, tick, flash) ||
+      this.sprites.drawIfRegistered(ctx, hero.heroId, hero.action, tick, sx, sy, hero.facing)
     ) {
+      this.drawHeroSpriteCombatVfx(ctx, hero, wx, sx, sy, tick, lights);
       return;
     }
 
-    const isOdin = hero.heroId === 'odin';
-    const flash = hero.flashFrames > 0;
+    // === PROCEDURAL FALLBACK (only while atlas PNGs are still loading or in headless tests) ===
     const rim = this.sampleRimColor(wx, wy, lights);
     const walking = hero.action === 'walk';
     // 6-8 frame articulated stride phase
@@ -200,111 +464,14 @@ export class ActorRenderer {
       : [0, 0.8, 1.5, 1.8, 1.2, 0.4][idleStep];
     const idleFlair = hero.action === 'idle' && hero.idleFrames > 140;
 
-    // Subtle fading P1/P2 overhead micro-chevron right after spawn (replaces foot oval!)
-    if (hero.spawnBadgeFrames > 0) {
-      const a = Math.min(1, hero.spawnBadgeFrames / 30);
-      ctx.save();
-      ctx.globalAlpha = a;
-      ctx.fillStyle = hero.slot === 0 ? '#ffe066' : '#5ce1e6';
-      ctx.font = 'bold 8px monospace';
-      ctx.textAlign = 'center';
-      ctx.fillText(hero.isAI ? 'AI' : `P${hero.slot + 1}`, sx, sy - 98);
-      ctx.beginPath();
-      ctx.moveTo(sx - 4, sy - 95);
-      ctx.lineTo(sx + 4, sy - 95);
-      ctx.lineTo(sx, sy - 90);
-      ctx.closePath();
-      ctx.fill();
-      ctx.restore();
-    }
-
     // Overdrive aura: El Monstro's Jörmungandr Lariat lightning whirlwind
     if (hero.lariatTimer > 0) {
-      ctx.save();
-      const spin = tick * 0.65;
-      ctx.strokeStyle = '#6cf0ff';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.ellipse(sx, sy - 46, 56, 18, 0, spin, spin + Math.PI * 1.35);
-      ctx.stroke();
-      ctx.strokeStyle = '#ffe966';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.ellipse(sx, sy - 54, 46, 14, 0, -spin, -spin + Math.PI * 1.3);
-      ctx.stroke();
-      // Jagged lightning arcs
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 1.5;
-      for (let b = 0; b < 3; b++) {
-        const a0 = spin + b * 2.1;
-        const lx = sx + Math.cos(a0) * 44;
-        const ly = sy - 48 + Math.sin(a0) * 14;
-        ctx.beginPath();
-        ctx.moveTo(sx, sy - 46);
-        ctx.lineTo((sx + lx) / 2 + ((tick + b) % 5) - 2, (sy - 46 + ly) / 2 - 5);
-        ctx.lineTo(lx, ly);
-        ctx.stroke();
-      }
-      ctx.restore();
-      lights.push({ x: wx, y: sy - 46, radius: 110, color: '#5ce1e6', intensity: 0.46 });
+      this.drawLariatVfx(ctx, wx, sx, sy, tick, lights);
     }
 
     // Odin's Huginn & Muninn animated multi-frame pixel ravens
     if (hero.ravensTimer > 0) {
-      for (let r = 0; r < 2; r++) {
-        const ang = hero.ravenAngle + r * Math.PI;
-        const rx = Math.round(sx + Math.cos(ang) * 48);
-        const ry = Math.round(sy - 62 + Math.sin(ang) * 16);
-        const wingFrame = Math.floor((tick + r * 4) / 4) % 4;
-        const wingY = [-7, -2, 4, -1][wingFrame];
-        ctx.save();
-        ctx.fillStyle = '#0d101c';
-        ctx.fillRect(rx - 7, ry - 4, 14, 7);
-        ctx.fillStyle = '#242b42';
-        ctx.fillRect(rx - 5, ry - 3, 10, 4);
-        // Animated wings with gold rune edge
-        ctx.fillStyle = '#151929';
-        ctx.fillRect(rx - 14, ry + wingY, 9, 4);
-        ctx.fillRect(rx + 5, ry + wingY, 9, 4);
-        ctx.fillStyle = '#f5c242';
-        ctx.fillRect(rx - 14, ry + wingY, 9, 1);
-        ctx.fillRect(rx + 5, ry + wingY, 9, 1);
-        // Beak + glowing golden eye
-        ctx.fillStyle = '#ffe066';
-        ctx.fillRect(rx + 7, ry - 2, 4, 2);
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(rx + 3, ry - 3, 2, 2);
-        ctx.restore();
-        lights.push({ x: wx + Math.cos(ang) * 48, y: ry, radius: 42, color: '#f5c242', intensity: 0.34 });
-      }
-    }
-
-    // Hold-to-Charge Norse Aura & compact overhead charge indicator!
-    if (hero.chargeFrames > 8) {
-      const chargePct = Math.min(1, hero.chargeFrames / 36);
-      const cCol = isOdin ? '#ffe066' : '#5ce1e6';
-      ctx.save();
-      // Rising aura glow around hero body
-      const pulse = hero.chargeReady ? 0.45 + Math.sin(tick * 0.55) * 0.25 : 0.22 * chargePct;
-      ctx.strokeStyle = hero.chargeReady && Math.floor(tick / 4) % 2 === 0 ? '#ffffff' : cCol;
-      ctx.lineWidth = hero.chargeReady ? 2.5 : 1.5;
-      ctx.globalAlpha = pulse;
-      ctx.beginPath();
-      ctx.ellipse(sx, sy - 44, 24 + chargePct * 8, 42 + chargePct * 6, 0, 0, Math.PI * 2);
-      ctx.stroke();
-      // Compact charge gauge bar neatly above hero head
-      const cw = 34;
-      const cx = sx - cw / 2;
-      const cy = sy - 104;
-      ctx.globalAlpha = 0.92;
-      ctx.fillStyle = '#090c14';
-      ctx.fillRect(cx - 1, cy - 1, cw + 2, 6);
-      ctx.fillStyle = hero.chargeReady && Math.floor(tick / 4) % 2 === 0 ? '#ffffff' : cCol;
-      ctx.fillRect(cx, cy, Math.round(cw * chargePct), 4);
-      ctx.restore();
-      if (hero.chargeReady) {
-        lights.push({ x: wx, y: sy - 46, radius: 74, color: cCol, intensity: 0.36 });
-      }
+      this.drawRavensVfx(ctx, hero, wx, sx, sy, tick, lights);
     }
 
     ctx.save();
@@ -325,25 +492,6 @@ export class ActorRenderer {
       ctx.scale(spinFlip, 1);
     } else {
       ctx.scale(hero.facing, 1);
-    }
-
-    // Fimbulwinter Riff frost shockwave on El Monstro
-    if (!isOdin && hero.action === 'def_special') {
-      const prog = hero.actionFrame / Math.max(1, hero.actionDuration);
-      ctx.save();
-      ctx.strokeStyle = '#9ff7ff';
-      ctx.lineWidth = 4;
-      ctx.globalAlpha = 1 - prog;
-      ctx.beginPath();
-      ctx.ellipse(0, -14, 26 + prog * 105, 10 + prog * 40, 0, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.ellipse(0, -16, 18 + prog * 86, 7 + prog * 30, 0, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
-      lights.push({ x: wx, y: sy - 24, radius: 135, color: '#6cf0ff', intensity: 0.52 * (1 - prog) });
     }
 
     // Sleipnir Slide low baseball-slide kick posture

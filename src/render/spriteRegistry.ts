@@ -1,17 +1,70 @@
+import { HeroEntity, HeroId } from '../engine/types';
+
 /**
- * Extensible SpriteSheetRegistry so custom PNG pixel-art sprite sheets
- * can seamlessly override any procedural actor without touching game logic.
+ * Hi-Bit Packed Sprite Atlas Registry (v0.4 PC Pixel Art Upgrade)
+ *
+ * Frame Index Map for 5x4 (640x512) 128x128 Foot-Anchored Hero Atlases (pivot = 64, 122):
+ *  0: idle_0           1: idle_1
+ *  2: walk_0           3: walk_1           4: walk_2           5: walk_3
+ *  6: attack1 (jab)    7: attack2 (cross)  8: attack3 (kick)   9: attack4 (finisher)
+ * 10: air_attack      11: dash            12: charge_hold     13: charge_attack
+ * 14: fwd_special     15: def_special     16: hurt            17: knockdown (prone)
+ * 18: overdrive / weapon flair
  */
 
 export interface SpriteSheetDef {
   image: HTMLImageElement;
   frameWidth: number;
   frameHeight: number;
+  cols: number;
+  pivotX: number;
+  pivotY: number;
   animations: Record<string, { row: number; frames: number; fps: number }>;
+}
+
+export interface HeroPoseFrame {
+  frameIndex: number;
+  offsetX: number;
+  offsetY: number;
+  scaleX: number;
+  scaleY: number;
+  rotation: number;
+  flipX: 1 | -1;
 }
 
 export class SpriteSheetRegistry {
   private sheets = new Map<string, SpriteSheetDef>();
+  private heroAtlases = new Map<HeroId, HTMLImageElement>();
+  private heroReady = new Set<HeroId>();
+  private flashCanvas: HTMLCanvasElement | null = null;
+  private flashCtx: CanvasRenderingContext2D | null = null;
+
+  constructor() {
+    this.preloadHeroAtlases();
+  }
+
+  private preloadHeroAtlases(): void {
+    if (typeof Image === 'undefined') return;
+    const entries: Array<[HeroId, string]> = [
+      ['odin', './sprites/odin_atlas.png'],
+      ['ant', './sprites/ant_atlas.png'],
+    ];
+    for (const [id, url] of entries) {
+      const img = new Image();
+      img.onload = () => {
+        if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+          this.heroReady.add(id);
+        }
+      };
+      img.src = url;
+      this.heroAtlases.set(id, img);
+    }
+  }
+
+  public isHeroAtlasReady(heroId: HeroId): boolean {
+    const img = this.heroAtlases.get(heroId);
+    return Boolean(img && (this.heroReady.has(heroId) || (img.complete && img.naturalWidth > 0)));
+  }
 
   public async registerSheet(
     key: string,
@@ -23,7 +76,15 @@ export class SpriteSheetRegistry {
     const img = new Image();
     img.src = url;
     await img.decode();
-    this.sheets.set(key, { image: img, frameWidth, frameHeight, animations });
+    this.sheets.set(key, {
+      image: img,
+      frameWidth,
+      frameHeight,
+      cols: Math.max(1, Math.floor(img.naturalWidth / frameWidth)),
+      pivotX: frameWidth / 2,
+      pivotY: frameHeight,
+      animations,
+    });
   }
 
   public get(key: string): SpriteSheetDef | undefined {
@@ -57,11 +118,393 @@ export class SpriteSheetRegistry {
       sy,
       sheet.frameWidth,
       sheet.frameHeight,
-      -sheet.frameWidth / 2,
-      -sheet.frameHeight,
+      -sheet.pivotX,
+      -sheet.pivotY,
       sheet.frameWidth,
       sheet.frameHeight
     );
+    ctx.restore();
+    return true;
+  }
+
+  /**
+   * Computes the exact Hi-Bit atlas cell index plus arcade secondary motion
+   * (breathing, windup anticipation, forward lunge, cleave arc rotation, spin-roll).
+   */
+  public resolveHeroPose(hero: HeroEntity, tick: number): HeroPoseFrame {
+    const isOdin = hero.heroId === 'odin';
+    const dur = Math.max(1, hero.actionDuration);
+    const prog = Math.min(1, hero.actionFrame / dur);
+
+    let frameIndex = 0;
+    let offsetX = 0;
+    let offsetY = 0;
+    let scaleX = 1;
+    let scaleY = 1;
+    let rotation = 0;
+    let flipX: 1 | -1 = hero.facing;
+
+    // Spin rapidly during El Monstro's Jörmungandr Lariat Overdrive
+    if (hero.lariatTimer > 0) {
+      frameIndex = 18;
+      flipX = Math.floor(tick / 3) % 2 === 0 ? 1 : -1;
+      offsetY = Math.sin(tick * 0.6) * 2;
+      return { frameIndex, offsetX, offsetY, scaleX, scaleY, rotation, flipX };
+    }
+
+    switch (hero.action) {
+      case 'idle': {
+        // Hold-to-charge switches cleanly into signature weapon-ready stance!
+        if (hero.chargeFrames > 14) {
+          frameIndex = 12;
+          const pulse = hero.chargeReady ? Math.sin(tick * 0.5) * 0.025 : 0;
+          scaleX = 1 + pulse;
+          scaleY = 1 - pulse;
+        } else if (hero.idleFrames > 150 && Math.floor(hero.idleFrames / 24) % 3 !== 0) {
+          // Expressive arcade idle flair (Odin draws blasters / El Monstro hefts War-Axe Guitar)
+          frameIndex = isOdin ? 18 : 12;
+          offsetY = Math.sin(tick * 0.22) * 1.5;
+        } else {
+          // Smooth 2-pose breathing guard with subtle arcade squash-stretch
+          const breathCycle = Math.floor(tick / 16) % 4;
+          frameIndex = breathCycle === 1 || breathCycle === 2 ? 1 : 0;
+          const b = Math.sin(tick * 0.14);
+          scaleX = 1 - b * 0.014;
+          scaleY = 1 + b * 0.018;
+        }
+        break;
+      }
+
+      case 'walk': {
+        // Smooth 4-keyframe heel-to-toe arcade walk cycle (~9.2 fps)
+        const walkFrames = [2, 3, 4, 5];
+        const step = Math.floor(tick * 0.155) % 4;
+        frameIndex = hero.chargeFrames > 22 && step % 2 === 0 ? 12 : walkFrames[step];
+        // Subtle stride bob on passing frames (1 & 3)
+        offsetY = step === 1 || step === 3 ? -2 : 0;
+        break;
+      }
+
+      case 'jump': {
+        frameIndex = hero.vz > 0 ? 2 : 4;
+        rotation = hero.vz > 0 ? -0.07 : 0.08;
+        scaleY = hero.vz > 2 ? 1.04 : 0.98;
+        scaleX = hero.vz > 2 ? 0.97 : 1.02;
+        break;
+      }
+
+      case 'attack1': {
+        // Crisp Jab: 2f windup -> snappy jab lunge -> recovery
+        if (hero.actionFrame < 2) {
+          frameIndex = 1;
+          offsetX = -3;
+        } else {
+          frameIndex = 6;
+          offsetX = hero.actionFrame < 7 ? 7 : 3;
+          scaleX = hero.actionFrame < 5 ? 1.05 : 1;
+        }
+        break;
+      }
+
+      case 'attack2': {
+        // Turning Cross / Body Hook
+        if (hero.actionFrame < 2) {
+          frameIndex = 1;
+          offsetX = -4;
+        } else {
+          frameIndex = 7;
+          offsetX = hero.actionFrame < 8 ? 9 : 4;
+          scaleX = hero.actionFrame < 6 ? 1.06 : 1;
+        }
+        break;
+      }
+
+      case 'attack3': {
+        // Snap Front Kick / Heavy Boot Kick
+        if (hero.actionFrame < 3) {
+          frameIndex = 1;
+          offsetX = -3;
+        } else {
+          frameIndex = 8;
+          offsetX = hero.actionFrame < 10 ? 8 : 3;
+        }
+        break;
+      }
+
+      case 'attack4': {
+        // Finisher: Odin Spinning Roundhouse / El Monstro Overhead Hammerfist Slam
+        if (hero.actionFrame < 3) {
+          frameIndex = isOdin ? 1 : 9;
+          offsetX = -5;
+          offsetY = isOdin ? 0 : -4;
+        } else {
+          frameIndex = 9;
+          offsetX = hero.actionFrame < 13 ? 11 : 4;
+          if (!isOdin && hero.actionFrame >= 6) {
+            rotation = 0.22;
+            offsetY = 3;
+            scaleY = 0.94;
+            scaleX = 1.06;
+          }
+        }
+        break;
+      }
+
+      case 'air_attack': {
+        frameIndex = 10;
+        offsetX = 4;
+        break;
+      }
+
+      case 'dash': {
+        frameIndex = 11;
+        offsetX = 6;
+        break;
+      }
+
+      case 'evade_roll': {
+        frameIndex = 15;
+        offsetY = -28;
+        rotation = prog * Math.PI * 2;
+        break;
+      }
+
+      case 'charge_attack': {
+        if (isOdin) {
+          // Odin's Twin-Blaster Burst: rapid recoil kick on each of the 3 shots!
+          frameIndex = hero.actionFrame < 2 ? 12 : 13;
+          const recoil =
+            Math.abs(hero.actionFrame - 4) <= 1 ||
+            Math.abs(hero.actionFrame - 9) <= 1 ||
+            Math.abs(hero.actionFrame - 14) <= 1;
+          offsetX = recoil ? -5 : 4;
+        } else {
+          // El Monstro's Thunder-Axe Guitar Cleave: overhead windup -> violent downward cleave arc!
+          frameIndex = 13;
+          if (hero.actionFrame < 4) {
+            rotation = -0.26;
+            offsetX = -6;
+            offsetY = -5;
+          } else if (hero.actionFrame < 13) {
+            const cleaveT = (hero.actionFrame - 4) / 8;
+            rotation = -0.24 + cleaveT * 0.62;
+            offsetX = 12;
+            offsetY = 4;
+            scaleX = 1.07;
+            scaleY = 0.96;
+          } else {
+            rotation = 0.34 * (1 - (hero.actionFrame - 13) / Math.max(1, dur - 13));
+            offsetX = 6;
+          }
+        }
+        break;
+      }
+
+      case 'fwd_special': {
+        // Odin: Gungnir's Golden Rune Railgun! / El Monstro: Mjölnir Keg Throw!
+        frameIndex = 14;
+        if (isOdin) {
+          offsetX = hero.actionFrame >= 4 && hero.actionFrame <= 9 ? -6 : 3;
+        } else {
+          offsetX = hero.actionFrame < 4 ? -6 : 9;
+          rotation = hero.actionFrame < 4 ? -0.14 : 0.12;
+        }
+        break;
+      }
+
+      case 'def_special': {
+        // Odin: Bifröst Warp Crouch / El Monstro: Kneeling Fimbulwinter Frost Guitar Shred!
+        frameIndex = 15;
+        if (!isOdin) {
+          offsetY = Math.sin(tick * 0.85) * 1.5;
+        }
+        break;
+      }
+
+      case 'suplex_leap': {
+        frameIndex = 10;
+        rotation = -0.35 - prog * 0.9;
+        offsetY = -10;
+        break;
+      }
+
+      case 'suplex_slam': {
+        frameIndex = 15;
+        offsetY = 4;
+        scaleX = 1.08;
+        scaleY = 0.92;
+        break;
+      }
+
+      case 'overdrive': {
+        frameIndex = 18;
+        offsetY = -2;
+        break;
+      }
+
+      case 'hurt': {
+        frameIndex = 16;
+        offsetX = hero.actionFrame % 2 === 0 ? -4 : -1;
+        break;
+      }
+
+      case 'knockdown':
+      case 'ko': {
+        frameIndex = 17;
+        offsetY = 2;
+        break;
+      }
+    }
+
+    return { frameIndex, offsetX, offsetY, scaleX, scaleY, rotation, flipX };
+  }
+
+  private getFlashSilhouette(
+    img: HTMLImageElement,
+    srcX: number,
+    srcY: number,
+    w: number,
+    h: number
+  ): HTMLCanvasElement | null {
+    if (typeof document === 'undefined') return null;
+    if (!this.flashCanvas) {
+      this.flashCanvas = document.createElement('canvas');
+      this.flashCanvas.width = w;
+      this.flashCanvas.height = h;
+      this.flashCtx = this.flashCanvas.getContext('2d');
+    }
+    const fctx = this.flashCtx;
+    if (!fctx || !this.flashCanvas) return null;
+    fctx.globalCompositeOperation = 'source-over';
+    fctx.clearRect(0, 0, w, h);
+    fctx.drawImage(img, srcX, srcY, w, h, 0, 0, w, h);
+    fctx.globalCompositeOperation = 'source-atop';
+    fctx.fillStyle = '#ffffff';
+    fctx.fillRect(0, 0, w, h);
+    fctx.globalCompositeOperation = 'source-over';
+    return this.flashCanvas;
+  }
+
+  /**
+   * Draws a foot-anchored 128x128 Hi-Bit pixel-art frame from the hero's packed atlas.
+   * Returns true if drawn; false falls back seamlessly to procedural rendering.
+   */
+  public drawHeroAtlas(
+    ctx: CanvasRenderingContext2D,
+    hero: HeroEntity,
+    sx: number,
+    sy: number,
+    tick: number,
+    flash: boolean
+  ): boolean {
+    if (!this.isHeroAtlasReady(hero.heroId)) return false;
+    const img = this.heroAtlases.get(hero.heroId);
+    if (!img) return false;
+
+    const pose = this.resolveHeroPose(hero, tick);
+    const cellW = 128;
+    const cellH = 128;
+    const cols = 5;
+    const pivotX = 64;
+    const pivotY = 122;
+
+    const col = pose.frameIndex % cols;
+    const row = Math.floor(pose.frameIndex / cols);
+    const srcX = col * cellW;
+    const srcY = row * cellH;
+
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.translate(Math.round(sx), Math.round(sy));
+    ctx.scale(pose.flipX, 1);
+    if (pose.offsetX !== 0 || pose.offsetY !== 0) {
+      ctx.translate(Math.round(pose.offsetX), Math.round(pose.offsetY));
+    }
+    if (pose.rotation !== 0) {
+      // Rotate around center-of-mass (~46px above feet) for natural swings & evade rolls!
+      const rotCenterY = hero.action === 'evade_roll' ? 0 : -46;
+      ctx.translate(0, rotCenterY);
+      ctx.rotate(pose.rotation);
+      ctx.translate(0, -rotCenterY);
+    }
+    if (pose.scaleX !== 1 || pose.scaleY !== 1) {
+      ctx.scale(pose.scaleX, pose.scaleY);
+    }
+
+    if (flash) {
+      const white = this.getFlashSilhouette(img, srcX, srcY, cellW, cellH);
+      if (white) {
+        ctx.drawImage(white, 0, 0, cellW, cellH, -pivotX, -pivotY, cellW, cellH);
+        ctx.restore();
+        return true;
+      }
+    }
+
+    ctx.drawImage(img, srcX, srcY, cellW, cellH, -pivotX, -pivotY, cellW, cellH);
+    ctx.restore();
+    return true;
+  }
+
+  /**
+   * Draws a real vertically mirrored, horizontal-ripple-distorted puddle reflection
+   * directly from the hero's live painted sprite frame!
+   */
+  public drawHeroMirroredReflection(
+    ctx: CanvasRenderingContext2D,
+    hero: HeroEntity,
+    sx: number,
+    groundY: number,
+    z: number,
+    tick: number
+  ): boolean {
+    if (!this.isHeroAtlasReady(hero.heroId)) return false;
+    const img = this.heroAtlases.get(hero.heroId);
+    if (!img) return false;
+
+    const pose = this.resolveHeroPose(hero, tick);
+    const cellW = 128;
+    const cellH = 128;
+    const cols = 5;
+    const pivotX = 64;
+    const pivotY = 122;
+
+    const col = pose.frameIndex % cols;
+    const row = Math.floor(pose.frameIndex / cols);
+    const srcX = col * cellW;
+    const srcY = row * cellH;
+
+    // Slice the lower 78px of the sprite into shimmering ripple bands projected downward into the puddle!
+    const bands = 10;
+    const sliceH = 8;
+    const refScaleY = 0.56;
+    const baseY = Math.round(groundY + z * 0.32);
+
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    for (let b = 0; b < bands; b++) {
+      const syFromFeet = b * sliceH;
+      const sampleY = srcY + pivotY - syFromFeet - sliceH;
+      if (sampleY < srcY) break;
+      const destY = baseY + Math.round(syFromFeet * refScaleY);
+      const rippleX = Math.sin(destY * 0.45 + tick * 0.25 + b * 0.8) * (1.8 + b * 0.28);
+      ctx.globalAlpha = Math.max(0.05, 0.34 * (1 - b / bands));
+
+      ctx.save();
+      ctx.translate(Math.round(sx + rippleX), destY);
+      ctx.scale(pose.flipX, -refScaleY);
+      ctx.drawImage(
+        img,
+        srcX,
+        sampleY,
+        cellW,
+        sliceH,
+        -pivotX + Math.round(pose.offsetX),
+        -sliceH,
+        cellW,
+        sliceH
+      );
+      ctx.restore();
+    }
     ctx.restore();
     return true;
   }
