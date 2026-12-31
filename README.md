@@ -4,7 +4,7 @@
 
 A 2.5D belt-scrolling arcade beat-'em-up built in **TypeScript + HTML5 Canvas** with a locked **60 Hz fixed-timestep combat engine**, crisp 16-bit procedural pixel art (with drop-in PNG sprite-sheet support), 2D neon/rain lighting, and a zero-dependency Web Audio synth rock & SFX engine. Ready for desktop browsers, mobile landscape PWA play, Bluetooth gamepads, and **Capacitor** wrapping for iOS & Android.
 
-See [`docs/GDD_v0.1.md`](docs/GDD_v0.1.md) for the full 5-stage Game Design Document.
+See [`docs/bad_scandis_gdd.md`](docs/bad_scandis_gdd.md) (v0.2 Hi-Bit Production Standard) and [`docs/bad_scandis_tech_spec.md`](docs/bad_scandis_tech_spec.md) for the full visual benchmark, engineering architecture, and Stage 1 acceptance checklist (original v0.1 brief archived in [`docs/GDD_v0.1.md`](docs/GDD_v0.1.md)).
 
 ## What's Included in v0.1 Vertical Slice
 
