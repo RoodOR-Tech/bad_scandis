@@ -5,6 +5,7 @@ export type PlayMode = '1p_duo' | '1p_solo' | '2p_local';
 export type GamePhase =
   | 'title'
   | 'select'
+  | 'controls_brief'
   | 'stage1'
   | 'stage2'
   | 'stage3'

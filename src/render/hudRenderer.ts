@@ -633,7 +633,188 @@ export class HudRenderer {
 
     ctx.fillStyle = Math.floor(tick / 14) % 2 === 0 ? '#ffffff' : '#ffe066';
     ctx.font = 'bold 13.5px monospace';
-    ctx.fillText('PRESS ENTER / J / START TO LAUNCH STAGE!', SCREEN_W / 2, 334);
+    ctx.fillText('PRESS ENTER / J / START TO CONTINUE ->', SCREEN_W / 2, 334);
+  }
+
+  public drawControlsBriefScreen(
+    ctx: CanvasRenderingContext2D,
+    selectedHero: HeroId,
+    playMode: PlayMode,
+    stageNum: 1 | 2 | 3 | 4 | 5,
+    isEBike: boolean,
+    tick: number
+  ): void {
+    const bg = ctx.createLinearGradient(0, 0, 0, SCREEN_H);
+    bg.addColorStop(0, '#080c1a');
+    bg.addColorStop(1, '#121830');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, SCREEN_W, SCREEN_H);
+
+    // Outer arcade cabinet frame
+    ctx.strokeStyle = '#f5c242';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(16, 12, SCREEN_W - 32, SCREEN_H - 24);
+    ctx.strokeStyle = 'rgba(92, 225, 230, 0.35)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(20, 16, SCREEN_W - 40, SCREEN_H - 32);
+
+    const stageNames: Record<1 | 2 | 3 | 4 | 5, string> = {
+      1: 'STAGE 1: PORTLAND',
+      2: 'STAGE 2: LONG ISLAND (LV2)',
+      3: 'STAGE 3: DENMARK (LV3)',
+      4: 'STAGE 4: GERMANY (LV4)',
+      5: 'STAGE 5: BARCELONA (LV5 FINALE)',
+    };
+    const isOdin = selectedHero === 'odin';
+    const heroCol = isOdin ? '#f5c242' : '#5ce1e6';
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#ffe066';
+    ctx.font = 'bold 18px monospace';
+    ctx.fillText('HOW TO BRAWL — QUICK KEY OVERVIEW', SCREEN_W / 2, 37);
+
+    ctx.fillStyle = '#5ce1e6';
+    ctx.font = 'bold 9.5px monospace';
+    ctx.fillText(
+      isEBike
+        ? 'E-BIKE JOUST DEMO — ODIN SHOOTS, EL MONSTRO SWINGS!'
+        : `${isOdin ? "ODIN'S MARKSMAN" : 'EL MONSTRO'}  •  ${stageNames[stageNum]}`,
+      SCREEN_W / 2,
+      53
+    );
+
+    // LEFT PANEL: P1 Core & Special Keycaps
+    ctx.fillStyle = 'rgba(12, 18, 36, 0.92)';
+    ctx.fillRect(28, 63, 286, 214);
+    ctx.strokeStyle = '#334a73';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(28, 63, 286, 214);
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#ffe066';
+    ctx.font = 'bold 10px monospace';
+    ctx.fillText('PLAYER 1 — KEYBOARD CONTROLS', 38, 79);
+
+    const p1Rows: Array<[string, string, string]> = isEBike
+      ? [
+          ['W / S', 'Steer E-Bike Up / Down', '#dce8ff'],
+          ['A / D', 'Move Left / Right', '#dce8ff'],
+          ['J / Z', "Odin's Blaster Fire", '#ffe066'],
+          ['K / X', "El Monstro's Axe Swing", '#5ce1e6'],
+          ['L / U', 'Turbo Boost / Deflect', '#ff9f1c'],
+          ['ESC / P', 'Pause Anytime', '#9eb8d9'],
+        ]
+      : [
+          ['WASD', 'Move & Shift Depth Lanes', '#dce8ff'],
+          ['J / Z', '4-Hit Hand-to-Hand Combo', '#ffffff'],
+          ['HOLD J', 'Charge Signature Weapon (Free!)', '#ffe066'],
+          ['K / X', 'Jump  •  K + J = Flying Kick', '#dce8ff'],
+          ['L / C', 'Fwd Special (30 SP • Shield Break)', '#5ce1e6'],
+          ['U / V', 'Def Special (35 SP • Crowd Escape)', '#5ce1e6'],
+          ['I / SHFT', 'Dash / Suplex / Vertical Roll', '#ff9f1c'],
+          ['O / SPC', 'Full Norse Overdrive (100 SP)', '#ff6b9d'],
+        ];
+
+    p1Rows.forEach(([keyLabel, desc, descCol], idx) => {
+      const ry = 95 + idx * 23;
+      // Beveled pixel keycap badge
+      ctx.fillStyle = '#1f2c4a';
+      ctx.fillRect(38, ry - 11, 64, 16);
+      ctx.strokeStyle = '#6c88bd';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(38.5, ry - 10.5, 63, 15);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 9px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(keyLabel, 70, ry);
+
+      ctx.textAlign = 'left';
+      ctx.fillStyle = descCol;
+      ctx.font = '9px monospace';
+      ctx.fillText(desc, 110, ry);
+    });
+
+    // RIGHT TOP PANEL: Picked Hero Signature Moves
+    ctx.fillStyle = 'rgba(12, 18, 36, 0.92)';
+    ctx.fillRect(326, 63, 286, 112);
+    ctx.strokeStyle = heroCol;
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(326, 63, 286, 112);
+
+    this.drawHeroPortrait(ctx, selectedHero, 336, 73, 42, 42);
+    ctx.strokeStyle = heroCol;
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(335.5, 72.5, 43, 43);
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = heroCol;
+    ctx.font = 'bold 11px monospace';
+    ctx.fillText(isOdin ? "ODIN'S MARKSMAN KIT" : 'EL MONSTRO KIT', 388, 86);
+    ctx.fillStyle = '#c5d4f0';
+    ctx.font = '8.5px monospace';
+    ctx.fillText(
+      isOdin ? 'HOLD J: Twin-Blaster Burst' : 'HOLD J: Thunder-Axe Cleave',
+      388,
+      102
+    );
+    ctx.fillText(
+      isOdin ? "L: Gungnir's Rail-Shot" : "L: Mjolnir's Keg-Return",
+      388,
+      115
+    );
+    ctx.fillText(
+      isOdin ? 'U: Bifrost Warp + Decoy' : 'U: Fimbulwinter Freeze Riff',
+      336,
+      136
+    );
+    ctx.fillText(
+      isOdin ? 'I: Sleipnir Slide   •  O: Twin Ravens' : 'I: Midgard Suplex  •  O: Lariat Spin',
+      336,
+      152
+    );
+    ctx.fillStyle = '#ffe066';
+    ctx.font = 'bold 8px monospace';
+    ctx.fillText('TIP: Combos refill SP • Smash crates for beer!', 336, 167);
+
+    // RIGHT BOTTOM PANEL: 2P Local Co-op & Gamepad Reference
+    ctx.fillStyle = 'rgba(12, 18, 36, 0.92)';
+    ctx.fillRect(326, 183, 286, 94);
+    ctx.strokeStyle = playMode === '2p_local' ? '#5ce1e6' : '#334a73';
+    ctx.lineWidth = playMode === '2p_local' ? 1.5 : 1;
+    ctx.strokeRect(326, 183, 286, 94);
+
+    ctx.fillStyle = '#5ce1e6';
+    ctx.font = 'bold 9.5px monospace';
+    ctx.fillText(
+      playMode === '2p_local' ? 'PLAYER 2 (ACTIVE) & GAMEPADS' : 'GAMEPADS & 2P CO-OP',
+      336,
+      199
+    );
+    ctx.fillStyle = '#dce8ff';
+    ctx.font = '8.5px monospace';
+    ctx.fillText('Gamepad: Stick/D-Pad Move • X Atk (Hold=Chg)', 336, 216);
+    ctx.fillText('         A Jump • B/Y SP • RB Dash • LB Ovr', 336, 230);
+    ctx.fillStyle = playMode === '2p_local' ? '#ffe066' : '#9eb8d9';
+    ctx.fillText('2P Keys: Arrows Move • Numpad 1-6 (or , . / ; \' RSh)', 336, 248);
+    ctx.fillStyle = '#9eb8d9';
+    ctx.fillText('Pause: ESC or P  •  Top Bar: SFX / CRT / Fullscreen', 336, 266);
+
+    // BOTTOM LAUNCH BUTTON BAR
+    const pulse = Math.floor(tick / 14) % 2 === 0;
+    ctx.fillStyle = pulse ? 'rgba(245, 194, 66, 0.28)' : 'rgba(245, 194, 66, 0.14)';
+    ctx.fillRect(114, 287, SCREEN_W - 228, 30);
+    ctx.strokeStyle = pulse ? '#ffffff' : '#ffe066';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(114, 287, SCREEN_W - 228, 30);
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = pulse ? '#ffffff' : '#ffe066';
+    ctx.font = 'bold 13px monospace';
+    ctx.fillText('PRESS ENTER / J / SPACE OR CLICK TO BRAWL!', SCREEN_W / 2, 307);
+
+    ctx.fillStyle = '#8fa6c9';
+    ctx.font = '8.5px monospace';
+    ctx.fillText('BACKSPACE: RETURN TO PREVIOUS SCREEN', SCREEN_W / 2, 333);
   }
 
   public drawOverlayScreen(

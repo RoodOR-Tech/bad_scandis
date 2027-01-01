@@ -75,6 +75,7 @@ export class BadScandisGame {
   private titleIndex = 0;
   private selectedStartStage: 1 | 2 | 3 | 4 | 5 = 1;
   private lastClearedStage: 1 | 2 | 3 | 4 | 5 = 1;
+  private pendingEBikeLaunch = false;
   private selectedHero: HeroId = 'odin';
   private playMode: PlayMode = '1p_duo';
   private menuNavCooldown = 0;
@@ -456,43 +457,63 @@ export class BadScandisGame {
     this.sound.playTheme('ebike');
   }
 
+  private launchSelectedStage(): void {
+    if (this.pendingEBikeLaunch) {
+      this.pendingEBikeLaunch = false;
+      this.startEBikeJoust();
+      return;
+    }
+    if (this.selectedStartStage === 5) this.startStage5(false);
+    else if (this.selectedStartStage === 4) this.startStage4(false);
+    else if (this.selectedStartStage === 3) this.startStage3(false);
+    else if (this.selectedStartStage === 2) this.startStage2(false);
+    else this.startStage1();
+  }
+
   public handleCanvasPointer(lx: number, ly: number): void {
     this.sound.unlock();
     if (this.phase === 'title') {
       if (ly >= 150 && ly < 174) {
         this.titleIndex = 0;
         this.selectedStartStage = 1;
+        this.pendingEBikeLaunch = false;
         this.sound.playMenuBlip(true);
         this.phase = 'select';
         this.menuNavCooldown = 10;
       } else if (ly >= 174 && ly < 198) {
         this.titleIndex = 1;
         this.selectedStartStage = 2;
+        this.pendingEBikeLaunch = false;
         this.sound.playMenuBlip(true);
         this.phase = 'select';
         this.menuNavCooldown = 10;
       } else if (ly >= 198 && ly < 222) {
         this.titleIndex = 2;
         this.selectedStartStage = 3;
+        this.pendingEBikeLaunch = false;
         this.sound.playMenuBlip(true);
         this.phase = 'select';
         this.menuNavCooldown = 10;
       } else if (ly >= 222 && ly < 246) {
         this.titleIndex = 3;
         this.selectedStartStage = 4;
+        this.pendingEBikeLaunch = false;
         this.sound.playMenuBlip(true);
         this.phase = 'select';
         this.menuNavCooldown = 10;
       } else if (ly >= 246 && ly < 270) {
         this.titleIndex = 4;
         this.selectedStartStage = 5;
+        this.pendingEBikeLaunch = false;
         this.sound.playMenuBlip(true);
         this.phase = 'select';
         this.menuNavCooldown = 10;
       } else if (ly >= 270 && ly <= 300) {
         this.titleIndex = 5;
+        this.pendingEBikeLaunch = true;
         this.sound.playMenuBlip(true);
-        this.startEBikeJoust();
+        this.phase = 'controls_brief';
+        this.menuNavCooldown = 14;
       }
       return;
     }
@@ -522,13 +543,24 @@ export class BadScandisGame {
         return;
       }
       if (ly > 312) {
+        this.pendingEBikeLaunch = false;
         this.sound.playMenuBlip(true);
-        if (this.selectedStartStage === 5) this.startStage5(false);
-        else if (this.selectedStartStage === 4) this.startStage4(false);
-        else if (this.selectedStartStage === 3) this.startStage3(false);
-        else if (this.selectedStartStage === 2) this.startStage2(false);
-        else this.startStage1();
+        this.phase = 'controls_brief';
+        this.menuNavCooldown = 14;
       }
+      return;
+    }
+
+    if (this.phase === 'controls_brief') {
+      if (ly >= 322) {
+        this.sound.playMenuBlip(false);
+        this.phase = this.pendingEBikeLaunch ? 'title' : 'select';
+        this.pendingEBikeLaunch = false;
+        this.menuNavCooldown = 10;
+        return;
+      }
+      this.sound.playMenuBlip(true);
+      this.launchSelectedStage();
       return;
     }
 
@@ -564,26 +596,33 @@ export class BadScandisGame {
         this.sound.playMenuBlip(true);
         if (this.titleIndex === 0) {
           this.selectedStartStage = 1;
+          this.pendingEBikeLaunch = false;
           this.phase = 'select';
           this.menuNavCooldown = 10;
         } else if (this.titleIndex === 1) {
           this.selectedStartStage = 2;
+          this.pendingEBikeLaunch = false;
           this.phase = 'select';
           this.menuNavCooldown = 10;
         } else if (this.titleIndex === 2) {
           this.selectedStartStage = 3;
+          this.pendingEBikeLaunch = false;
           this.phase = 'select';
           this.menuNavCooldown = 10;
         } else if (this.titleIndex === 3) {
           this.selectedStartStage = 4;
+          this.pendingEBikeLaunch = false;
           this.phase = 'select';
           this.menuNavCooldown = 10;
         } else if (this.titleIndex === 4) {
           this.selectedStartStage = 5;
+          this.pendingEBikeLaunch = false;
           this.phase = 'select';
           this.menuNavCooldown = 10;
         } else {
-          this.startEBikeJoust();
+          this.pendingEBikeLaunch = true;
+          this.phase = 'controls_brief';
+          this.menuNavCooldown = 14;
         }
       }
       return;
@@ -608,12 +647,28 @@ export class BadScandisGame {
         return;
       }
       if (p1.confirmPressed && this.menuNavCooldown === 0) {
+        this.pendingEBikeLaunch = false;
         this.sound.playMenuBlip(true);
-        if (this.selectedStartStage === 5) this.startStage5(false);
-        else if (this.selectedStartStage === 4) this.startStage4(false);
-        else if (this.selectedStartStage === 3) this.startStage3(false);
-        else if (this.selectedStartStage === 2) this.startStage2(false);
-        else this.startStage1();
+        this.phase = 'controls_brief';
+        this.menuNavCooldown = 14;
+      }
+      return;
+    }
+
+    if (this.phase === 'controls_brief') {
+      if (p1.backPressed && this.menuNavCooldown === 0) {
+        this.sound.playMenuBlip(false);
+        this.phase = this.pendingEBikeLaunch ? 'title' : 'select';
+        this.pendingEBikeLaunch = false;
+        this.menuNavCooldown = 10;
+        return;
+      }
+      if (
+        this.menuNavCooldown === 0 &&
+        (p1.confirmPressed || p1.attackPressed || p1.jumpPressed || p1.overdrivePressed)
+      ) {
+        this.sound.playMenuBlip(true);
+        this.launchSelectedStage();
       }
       return;
     }
@@ -1372,6 +1427,17 @@ export class BadScandisGame {
     }
     if (this.phase === 'select') {
       this.hud.drawSelectScreen(ctx, this.selectedHero, this.playMode, this.tick);
+      return;
+    }
+    if (this.phase === 'controls_brief') {
+      this.hud.drawControlsBriefScreen(
+        ctx,
+        this.selectedHero,
+        this.playMode,
+        this.selectedStartStage,
+        this.pendingEBikeLaunch,
+        this.tick
+      );
       return;
     }
 
